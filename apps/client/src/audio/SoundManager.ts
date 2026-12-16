@@ -1,0 +1,595 @@
+export interface AudioSettings {
+  muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  ambientVolume: number;
+  narratorEnabled: boolean;
+}
+
+const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  muted: false,
+  musicVolume: 0.42,
+  sfxVolume: 0.72,
+  ambientVolume: 0.25,
+  narratorEnabled: false,
+};
+
+const CAPTURE_LINES = [
+  '¡Agarren a ese pollo!',
+  '¡Esa gallina ya tiene dueño!',
+  '¡Directo a los brazos de Pancho!',
+];
+
+const DELIVER_LINES = [
+  '¡Directo al corral!',
+  '¡Se armó el gallinero!',
+  '¡Puntos para el Corral Rojo!',
+];
+
+/**
+ * Motor de audio procedural en Web Audio API (sin archivos externos pesados):
+ * - Música alegre de granja estilo banjo/cartoon en bucle.
+ * - Efectos cómicos (pisadas, salpicaduras, salto, doble salto, dash, cacareos, captura, entrega).
+ * - Control de volúmenes independientes, límite de voces simultáneas y narrador cómico.
+ */
+export class SoundManager {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private settings: AudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
+  private musicTimerId: number | null = null;
+  private musicStep = 0;
+  private unlocked = false;
+
+  private lastCluckTime = 0;
+  private lastStepTime = 0;
+  private lastNarratorTime = 0;
+  private activeSfxVoices = 0;
+  private readonly maxSfxVoices = 12;
+
+  constructor(private readonly onNarratorSubtitle?: (text: string) => void) {
+    this.bindAutoUnlock();
+  }
+
+  private bindAutoUnlock(): void {
+    const unlock = (): void => {
+      this.ensureContext();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      if (!this.unlocked) {
+        this.unlocked = true;
+        this.startMusicLoop();
+      }
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    this.ctx = new AudioCtx();
+    this.masterGain = this.ctx.createGain();
+    this.musicGain = this.ctx.createGain();
+    this.sfxGain = this.ctx.createGain();
+    this.ambientGain = this.ctx.createGain();
+
+    this.musicGain.connect(this.masterGain);
+    this.sfxGain.connect(this.masterGain);
+    this.ambientGain.connect(this.masterGain);
+    this.masterGain.connect(this.ctx.destination);
+
+    // Buffer de ruido blanco reutilizable para pisadas, agua y dash
+    const sampleRate = this.ctx.sampleRate;
+    const len = Math.floor(sampleRate * 0.45);
+    this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
+    const ch = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = Math.random() * 2 - 1;
+    }
+
+    this.applyVolumes();
+    return this.ctx;
+  }
+
+  public getSettings(): Readonly<AudioSettings> {
+    return this.settings;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.settings.muted = muted;
+    this.applyVolumes();
+    if (muted && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.settings.muted);
+    return this.settings.muted;
+  }
+
+  public setMusicVolume(v: number): void {
+    this.settings.musicVolume = Math.max(0, Math.min(1, v));
+    this.applyVolumes();
+  }
+
+  public setSfxVolume(v: number): void {
+    this.settings.sfxVolume = Math.max(0, Math.min(1, v));
+    this.applyVolumes();
+  }
+
+  public setAmbientVolume(v: number): void {
+    this.settings.ambientVolume = Math.max(0, Math.min(1, v));
+    this.applyVolumes();
+  }
+
+  public setNarratorEnabled(enabled: boolean): void {
+    this.settings.narratorEnabled = enabled;
+    if (!enabled && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  private applyVolumes(): void {
+    if (!this.ctx || !this.masterGain || !this.musicGain || !this.sfxGain || !this.ambientGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.settings.muted ? 0 : 1, now, 0.03);
+    this.musicGain.gain.setTargetAtTime(this.settings.musicVolume, now, 0.04);
+    this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.04);
+    this.ambientGain.gain.setTargetAtTime(this.settings.ambientVolume, now, 0.04);
+  }
+
+  private canSpawnSfx(): boolean {
+    if (!this.ctx || !this.sfxGain || this.settings.muted || this.ctx.state !== 'running') {
+      return false;
+    }
+    return this.activeSfxVoices < this.maxSfxVoices;
+  }
+
+  private trackVoice(durationSec: number): void {
+    this.activeSfxVoices += 1;
+    window.setTimeout(() => {
+      this.activeSfxVoices = Math.max(0, this.activeSfxVoices - 1);
+    }, Math.ceil(durationSec * 1000) + 40);
+  }
+
+  // =========================================================================
+  // MÚSICA ALEGRE DE GRANJA MULTICAPA (BANJO + ACORDES + BAJO + BATERÍA + FLAUTA)
+  // =========================================================================
+  private startMusicLoop(): void {
+    if (this.musicTimerId !== null) return;
+
+    // 64 pasos (4 compases x 16 semicorcheas) en Do Mayor con sección A y B para cero monotonía
+    const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.0, B5 = 987.77, C6 = 1046.5;
+    const G4 = 392.0, A4 = 440.0;
+
+    // Melodía principal juguetona estilo Mario Party / Banjo-Kazooie (64 pasos)
+    const leadMelody: (number | null)[] = [
+      // Sección A (C - G - Am - F)
+      E5, null, G5, E5,  C6, null, A5, G5,  E5, G5, A5, null,  G5, null, E5, D5,
+      D5, null, G5, B5,  A5, null, G5, E5,  D5, E5, G5, null,  E5, null, null, null,
+      // Sección B (F - C - Dm/G - C)
+      F5, null, A5, F5,  C6, null, A5, F5,  E5, null, G5, E5,  C6, null, G5, E5,
+      D5, F5, A5, G5,    F5, E5, D5, B5,    C6, null, G5, E5,  C5, null, G4, A4,
+    ];
+
+    // Progresión de acordes por bloque de 8 pasos (oom-pah country en contratiempos)
+    const chordProg: readonly [number, number, number][] = [
+      [261.63, 329.63, 392.0],  // C
+      [261.63, 329.63, 392.0],  // C
+      [196.0, 246.94, 293.66],  // G
+      [220.0, 261.63, 329.63],  // Am
+      [174.61, 220.0, 261.63],  // F
+      [261.63, 329.63, 392.0],  // C
+      [196.0, 246.94, 349.23],  // G7
+      [261.63, 329.63, 392.0],  // C
+    ];
+
+    // Bajo caminante (walking bass) en negras (cada 2 pasos)
+    const walkingBass: number[] = [
+      130.81, 164.81, 196.0, 164.81,  130.81, 146.83, 164.81, 196.0,
+      98.0,   123.47, 146.83, 123.47, 110.0,  130.81, 164.81, 146.83,
+      174.61, 220.0,  174.61, 146.83, 130.81, 164.81, 196.0,  164.81,
+      146.83, 174.61, 196.0,  123.47, 130.81, 196.0,  130.81, 98.0,
+    ];
+
+    const stepMs = 148; // Groove animado (~101 BPM con subdivisión ágil)
+    this.musicTimerId = window.setInterval(() => {
+      if (!this.ctx || !this.musicGain || this.settings.muted || this.ctx.state !== 'running') {
+        return;
+      }
+      if (this.settings.musicVolume <= 0.01) return;
+
+      const now = this.ctx.currentTime;
+      const step = this.musicStep % 64;
+      const chord = chordProg[Math.floor(step / 8) % chordProg.length]!;
+      const note = leadMelody[step];
+
+      // 1. Batería cartoon: Bombo en tiempos 0, 4, 8, 12 (cada 4 pasos)
+      if (step % 4 === 0) {
+        const kick = this.ctx.createOscillator();
+        const kG = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(145, now);
+        kick.frequency.exponentialRampToValueAtTime(46, now + 0.09);
+        kG.gain.setValueAtTime(0.32, now);
+        kG.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        kick.connect(kG);
+        kG.connect(this.musicGain);
+        kick.start(now);
+        kick.stop(now + 0.12);
+      }
+
+      // 2. Caja / cepillo alegre en contratiempos (pasos 2, 6, 10, 14) + shaker suave
+      if (this.noiseBuffer && step % 2 === 1) {
+        const hat = this.ctx.createBufferSource();
+        hat.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(5200, now);
+        const hG = this.ctx.createGain();
+        hG.gain.setValueAtTime(0.045, now);
+        hG.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        hat.connect(hp);
+        hp.connect(hG);
+        hG.connect(this.musicGain);
+        hat.start(now);
+        hat.stop(now + 0.05);
+      }
+      if (this.noiseBuffer && step % 4 === 2) {
+        const snare = this.ctx.createBufferSource();
+        snare.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1900, now);
+        const sG = this.ctx.createGain();
+        sG.gain.setValueAtTime(0.11, now);
+        sG.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        snare.connect(bp);
+        bp.connect(sG);
+        sG.connect(this.musicGain);
+        snare.start(now);
+        snare.stop(now + 0.09);
+      }
+
+      // 3. Bajo caminante cálido cada 2 pasos
+      if (step % 2 === 0) {
+        const bassFreq = walkingBass[Math.floor(step / 2) % walkingBass.length]!;
+        const bOsc = this.ctx.createOscillator();
+        const bFilter = this.ctx.createBiquadFilter();
+        const bGain = this.ctx.createGain();
+        bOsc.type = 'triangle';
+        bOsc.frequency.setValueAtTime(bassFreq, now);
+        bFilter.type = 'lowpass';
+        bFilter.frequency.setValueAtTime(420, now);
+        bGain.gain.setValueAtTime(0.001, now);
+        bGain.gain.linearRampToValueAtTime(0.28, now + 0.015);
+        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        bOsc.connect(bFilter);
+        bFilter.connect(bGain);
+        bGain.connect(this.musicGain);
+        bOsc.start(now);
+        bOsc.stop(now + 0.26);
+      }
+
+      // 4. Rasgueo de acordes estilo banjo/guitarra country en contratiempos (2, 6, 10, 14)
+      if (step % 4 === 2) {
+        chord.forEach((freq, ci) => {
+          const t = now + ci * 0.012; // Pequeño arpegio de rasgueo
+          const cOsc = this.ctx!.createOscillator();
+          const cFilter = this.ctx!.createBiquadFilter();
+          const cGain = this.ctx!.createGain();
+          cOsc.type = 'sawtooth';
+          cOsc.frequency.setValueAtTime(freq, t);
+          cFilter.type = 'lowpass';
+          cFilter.frequency.setValueAtTime(1650, t);
+          cFilter.frequency.exponentialRampToValueAtTime(620, t + 0.14);
+          cGain.gain.setValueAtTime(0.001, t);
+          cGain.gain.linearRampToValueAtTime(0.065, t + 0.01);
+          cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+          cOsc.connect(cFilter);
+          cFilter.connect(cGain);
+          cGain.connect(this.musicGain!);
+          cOsc.start(t);
+          cOsc.stop(t + 0.17);
+        });
+      }
+
+      // 5. Melodía principal expresiva (doble oscilador cálido con ligero detune estilo acordeón/banjo)
+      if (note) {
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const lpf = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+
+        osc1.type = 'triangle';
+        osc2.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(note, now);
+        osc2.frequency.setValueAtTime(note * 1.004, now);
+
+        lpf.type = 'lowpass';
+        lpf.frequency.setValueAtTime(2400, now);
+        lpf.frequency.exponentialRampToValueAtTime(980, now + 0.22);
+
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+        const mix2 = this.ctx.createGain();
+        mix2.gain.value = 0.28;
+
+        osc1.connect(lpf);
+        osc2.connect(mix2);
+        mix2.connect(lpf);
+        lpf.connect(g);
+        g.connect(this.musicGain);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 0.25);
+        osc2.stop(now + 0.25);
+      }
+
+      // Pajarito ambiental ocasional
+      if (this.musicStep % 32 === 13 && this.ambientGain && this.settings.ambientVolume > 0.02) {
+        this.playAmbientBird(now);
+      }
+
+      this.musicStep += 1;
+    }, stepMs);
+  }
+
+  private playAmbientBird(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1650, now);
+    osc.frequency.exponentialRampToValueAtTime(2400, now + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(1850, now + 0.14);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  // =========================================================================
+  // EFECTOS DE SONIDO CARTOON (SFX)
+  // =========================================================================
+  public playFootstep(inWater: boolean): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastStepTime < (inWater ? 0.18 : 0.22)) return;
+    this.lastStepTime = now;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = inWater ? 'bandpass' : 'lowpass';
+    filter.frequency.setValueAtTime(inWater ? 1150 : 340, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(inWater ? 0.18 : 0.1, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (inWater ? 0.14 : 0.08));
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.15);
+    this.trackVoice(0.15);
+  }
+
+  public playJump(isDoubleJump: boolean): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    const startFreq = isDoubleJump ? 360 : 210;
+    const endFreq = isDoubleJump ? 860 : 540;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.14);
+
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.18);
+    this.trackVoice(0.18);
+  }
+
+  public playLand(): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.11);
+    this.trackVoice(0.11);
+  }
+
+  public playDash(): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Whoosh de impulso
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(260, now + 0.18);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.21);
+
+    // Golpe cómico tipo Smash
+    const pop = this.ctx.createOscillator();
+    const popG = this.ctx.createGain();
+    pop.type = 'square';
+    pop.frequency.setValueAtTime(260, now);
+    pop.frequency.exponentialRampToValueAtTime(95, now + 0.1);
+    popG.gain.setValueAtTime(0.18, now);
+    popG.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    pop.connect(popG);
+    popG.connect(this.sfxGain);
+    pop.start(now);
+    pop.stop(now + 0.12);
+    this.trackVoice(0.21);
+  }
+
+  public playCluck(excited = false): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    if (!excited && now - this.lastCluckTime < 0.75) return;
+    this.lastCluckTime = now;
+
+    // Dos sílabas rápidas "¡clo-cló!" con filtro formante
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.085;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      const base = excited ? 620 : 480;
+      osc.frequency.setValueAtTime(base + i * 90, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.45, t + 0.03);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.78, t + 0.07);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400, t);
+      filter.Q.setValueAtTime(3.2, t);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
+    this.trackVoice(0.2);
+  }
+
+  public playCapture(): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 659.25];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.24, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+    this.playCluck(true);
+    this.speakNarrator(CAPTURE_LINES);
+    this.trackVoice(0.22);
+  }
+
+  public playDeliver(): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    // Fanfarria alegre Do-Mi-Sol-Do
+    const fanfare = [523.25, 659.25, 783.99, 1046.5];
+    fanfare.forEach((freq, i) => {
+      const t = now + i * 0.075;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.26, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.25);
+    });
+    this.speakNarrator(DELIVER_LINES);
+    this.trackVoice(0.45);
+  }
+
+  private speakNarrator(lines: readonly string[]): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastNarratorTime < 2600) return;
+    this.lastNarratorTime = nowMs;
+
+    const line = lines[Math.floor(Math.random() * lines.length)]!;
+    this.onNarratorSubtitle?.(line);
+
+    if (this.settings.muted || !this.settings.narratorEnabled) return;
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(line);
+      utter.lang = 'es-ES';
+      utter.rate = 1.15;
+      utter.pitch = 1.18;
+      utter.volume = Math.min(1, this.settings.sfxVolume);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignorar si el navegador bloquea síntesis de voz
+    }
+  }
+
+  public dispose(): void {
+    if (this.musicTimerId !== null) {
+      clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+    }
+  }
+}

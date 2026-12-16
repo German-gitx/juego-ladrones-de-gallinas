@@ -1,0 +1,444 @@
+import type {
+  BotDifficulty,
+  CameraMode,
+  ChickenState,
+  MatchState,
+  PlayerState,
+  QualityPreset,
+  SimulationMetrics,
+} from '@chicken-heist/shared';
+import { CHARACTER_CONFIGS, getGameModeDefinition, type FarmMapConfig } from '@chicken-heist/game-config';
+import type { EffectiveQualityTier } from '../render/QualityManager.js';
+
+export interface DiagnosticsData {
+  fps: number;
+  frameTimeMs: number;
+  renderTimeMs: number;
+  sim: SimulationMetrics;
+  drawCalls: number;
+  triangles: number;
+  textures: number;
+  qualityPreset: QualityPreset;
+  effectiveTier: EffectiveQualityTier;
+}
+
+export interface UICallbacks {
+  onToggleCameraMode(): void;
+  onRecenter(): void;
+  onQualityChange(preset: QualityPreset): void;
+  onBotDifficultyChange(diff: BotDifficulty): void;
+  onReset(): void;
+  onReturnToMenu(): void;
+  onDebugCollidersChange(visible: boolean): void;
+  onToggleMute(): boolean;
+  onMusicVolumeChange(v: number): void;
+  onSfxVolumeChange(v: number): void;
+  onAmbientVolumeChange(v: number): void;
+  onNarratorChange(enabled: boolean): void;
+}
+
+interface ChromeMemoryPerformance extends Performance {
+  memory?: { usedJSHeapSize: number };
+}
+
+const CAMERA_MODE_LABELS: Record<CameraMode, string> = {
+  isometric: 'Isométrica',
+  follow: '3ra Persona',
+  panoramic: 'Panorámica',
+};
+
+function formatClock(sec: number): string {
+  const clamped = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export class UIManager {
+  private readonly leftGroup = document.getElementById('hud-left-group')!;
+  private readonly rightPlayers = document.getElementById('hud-right-players')!;
+  private readonly timerEl = document.getElementById('hud-timer')!;
+  private readonly modeChip = document.getElementById('hud-mode-chip')!;
+  private readonly abilityChip = document.getElementById('hud-ability-chip')!;
+  private readonly instabChip = document.getElementById('hud-instab-chip')!;
+  private readonly minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+  private readonly minimapCtx = this.minimapCanvas.getContext('2d')!;
+  private readonly countdownBanner = document.getElementById('countdown-banner')!;
+  private readonly btnMenu = document.getElementById('btn-menu')!;
+  private readonly btnMute = document.getElementById('btn-mute')!;
+  private readonly iconSoundOn = document.getElementById('icon-sound-on')!;
+  private readonly iconSoundOff = document.getElementById('icon-sound-off')!;
+  private readonly narratorToast = document.getElementById('narrator-toast')!;
+  private readonly rangeMusic = document.getElementById('range-music') as HTMLInputElement;
+  private readonly rangeSfx = document.getElementById('range-sfx') as HTMLInputElement;
+  private readonly rangeAmbient = document.getElementById('range-ambient') as HTMLInputElement;
+  private readonly chkNarrator = document.getElementById('chk-narrator') as HTMLInputElement;
+  private readonly btnCameraMode = document.getElementById('btn-camera-mode')!;
+  private readonly btnCameraQuick = document.getElementById('btn-camera-quick')!;
+  private readonly btnRecenter = document.getElementById('btn-recenter')!;
+  private readonly selectQuality = document.getElementById('select-quality') as HTMLSelectElement;
+  private readonly selectBotDiff = document.getElementById('select-bot-diff') as HTMLSelectElement;
+  private readonly btnTouchToggle = document.getElementById('btn-touch-toggle')!;
+  private readonly btnReset = document.getElementById('btn-reset')!;
+  private readonly btnBackMenu = document.getElementById('btn-back-menu')!;
+  private readonly btnResultsMenu = document.getElementById('btn-results-menu')!;
+  private readonly btnDiag = document.getElementById('btn-diag')!;
+  private readonly diagPanel = document.getElementById('diag-panel')!;
+  private readonly diagGrid = document.getElementById('diag-grid')!;
+  private readonly chkDebugColliders = document.getElementById('chk-debug-colliders') as HTMLInputElement;
+  private readonly touchLayer = document.getElementById('touch-layer')!;
+  private readonly pauseModal = document.getElementById('pause-modal')!;
+  private readonly btnResume = document.getElementById('btn-resume')!;
+  private readonly resultsModal = document.getElementById('results-modal')!;
+  private readonly resultsWinnerTitle = document.getElementById('results-winner-title')!;
+  private readonly podiumGrid = document.getElementById('podium-grid')!;
+  private readonly awardsList = document.getElementById('awards-list')!;
+  private readonly btnRematch = document.getElementById('btn-rematch')!;
+
+  private diagVisible = false;
+  private pauseVisible = false;
+  private touchVisible = false;
+  private resultsShown = false;
+  private toastTimerId: number | null = null;
+
+  constructor(private readonly callbacks: UICallbacks) {
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    this.setTouchControlsVisible(isCoarsePointer);
+
+    this.btnMenu.addEventListener('click', () => this.togglePause());
+    this.btnMute.addEventListener('click', () => {
+      const muted = this.callbacks.onToggleMute();
+      this.updateMuteIcon(muted);
+    });
+    this.rangeMusic.addEventListener('input', () => {
+      this.callbacks.onMusicVolumeChange(Number(this.rangeMusic.value) / 100);
+    });
+    this.rangeSfx.addEventListener('input', () => {
+      this.callbacks.onSfxVolumeChange(Number(this.rangeSfx.value) / 100);
+    });
+    this.rangeAmbient.addEventListener('input', () => {
+      this.callbacks.onAmbientVolumeChange(Number(this.rangeAmbient.value) / 100);
+    });
+    this.chkNarrator.addEventListener('change', () => {
+      this.callbacks.onNarratorChange(this.chkNarrator.checked);
+    });
+    this.btnCameraMode.addEventListener('click', () => this.callbacks.onToggleCameraMode());
+    this.btnCameraQuick.addEventListener('click', () => this.callbacks.onToggleCameraMode());
+    this.btnRecenter.addEventListener('click', () => {
+      this.callbacks.onRecenter();
+      this.setPauseVisible(false);
+    });
+    this.selectQuality.addEventListener('change', () => {
+      this.callbacks.onQualityChange(this.selectQuality.value as QualityPreset);
+    });
+    this.selectBotDiff.addEventListener('change', () => {
+      this.callbacks.onBotDifficultyChange(this.selectBotDiff.value as BotDifficulty);
+    });
+    this.btnTouchToggle.addEventListener('click', () => {
+      this.setTouchControlsVisible(!this.touchVisible);
+    });
+    this.btnReset.addEventListener('click', () => {
+      this.hideResults();
+      this.callbacks.onReset();
+      this.setPauseVisible(false);
+    });
+    this.btnBackMenu.addEventListener('click', () => {
+      this.hideResults();
+      this.setPauseVisible(false);
+      this.callbacks.onReturnToMenu();
+    });
+    this.btnResultsMenu.addEventListener('click', () => {
+      this.hideResults();
+      this.callbacks.onReturnToMenu();
+    });
+    this.btnRematch.addEventListener('click', () => {
+      this.hideResults();
+      this.callbacks.onReset();
+    });
+    this.btnDiag.addEventListener('click', () => this.toggleDiagnostics());
+    this.btnResume.addEventListener('click', () => this.setPauseVisible(false));
+    this.chkDebugColliders.addEventListener('change', () => {
+      this.callbacks.onDebugCollidersChange(this.chkDebugColliders.checked);
+    });
+  }
+
+  public getTouchElements(): {
+    joystickBase: HTMLElement;
+    joystickKnob: HTMLElement;
+    buttons: {
+      jump: HTMLElement;
+      sprint: HTMLElement;
+      action: HTMLElement;
+      push: HTMLElement;
+      ability: HTMLElement;
+    };
+  } {
+    return {
+      joystickBase: document.getElementById('joystick-base')!,
+      joystickKnob: document.getElementById('joystick-knob')!,
+      buttons: {
+        jump: document.getElementById('touch-jump')!,
+        sprint: document.getElementById('touch-sprint')!,
+        action: document.getElementById('touch-action')!,
+        push: document.getElementById('touch-push')!,
+        ability: document.getElementById('touch-ability')!,
+      },
+    };
+  }
+
+  public setTouchControlsVisible(visible: boolean): void {
+    this.touchVisible = visible;
+    this.touchLayer.classList.toggle('hidden', !visible);
+  }
+
+  public toggleDiagnostics(): void {
+    this.diagVisible = !this.diagVisible;
+    this.diagPanel.classList.toggle('hidden', !this.diagVisible);
+  }
+
+  public togglePause(): void {
+    this.setPauseVisible(!this.pauseVisible);
+  }
+
+  public setPauseVisible(visible: boolean): void {
+    this.pauseVisible = visible;
+    this.pauseModal.classList.toggle('hidden', !visible);
+  }
+
+  public isPaused(): boolean {
+    return this.pauseVisible;
+  }
+
+  public hideResults(): void {
+    this.resultsShown = false;
+    this.resultsModal.classList.add('hidden');
+  }
+
+  public setRematchVisible(visible: boolean): void {
+    this.btnRematch.classList.toggle('hidden', !visible);
+  }
+
+  public updateCameraModeLabel(mode: CameraMode): void {
+    const label = CAMERA_MODE_LABELS[mode];
+    this.btnCameraMode.textContent = label;
+    this.btnCameraQuick.textContent = `V · Vista ${label.toLowerCase()}`;
+  }
+
+  public updateMuteIcon(muted: boolean): void {
+    this.iconSoundOn.classList.toggle('hidden', muted);
+    this.iconSoundOff.classList.toggle('hidden', !muted);
+  }
+
+  public showNarratorSubtitle(text: string): void {
+    this.narratorToast.textContent = text;
+    this.narratorToast.classList.remove('hidden');
+    if (this.toastTimerId !== null) window.clearTimeout(this.toastTimerId);
+    this.toastTimerId = window.setTimeout(() => {
+      this.narratorToast.classList.add('hidden');
+      this.toastTimerId = null;
+    }, 2400);
+  }
+
+  public updateMatchHud(
+    match: MatchState,
+    players: readonly PlayerState[],
+    map: FarmMapConfig,
+    chickens: readonly ChickenState[],
+    localPlayerId?: string | null,
+    isSpectator = false
+  ): void {
+    const primary =
+      (localPlayerId ? players.find((p) => p.id === localPlayerId) : undefined) ?? players[0]!;
+    const modeDef = getGameModeDefinition(match.mode);
+
+    // Marcador adaptable: con <= 4 muestra todos; con 5..12 muestra jugador local + Top 3 líderes
+    const displayList =
+      players.length <= 4
+        ? players
+        : [
+            primary,
+            ...[...players]
+              .filter((p) => p.id !== primary.id)
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 3),
+          ];
+
+    const renderPill = (p: PlayerState, isPrimary: boolean): string => {
+      const scoreVal = modeDef.usesTeams ? match.teamScores[p.teamId] ?? p.score : p.score;
+      const carryHtml = isPrimary && !isSpectator
+        ? `<span class="carry-badge">${p.carriedChickens}/${p.maxCarry}</span>`
+        : '';
+      const avatarHtml =
+        isPrimary && p.characterId === 'pancho'
+          ? `<div class="portrait-frame"><img src="/ui/portrait_pancho.jpg" alt="${p.name}" class="portrait-img" /></div>`
+          : `<span class="mini-badge">${p.name.charAt(0).toUpperCase()}</span>`;
+      return `
+        <div class="player-pill ${isPrimary ? '' : 'pill-compact'}" style="background:${p.colorCss}">
+          ${avatarHtml}
+          <strong class="player-name">${p.name}</strong>
+          <span class="score-num">${scoreVal}</span>
+          ${carryHtml}
+        </div>`;
+    };
+
+    const leftPlayers = displayList.slice(0, Math.ceil(displayList.length / 2));
+    const rightList = displayList.slice(Math.ceil(displayList.length / 2));
+    this.leftGroup.innerHTML = leftPlayers
+      .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
+      .join('');
+    this.rightPlayers.innerHTML = rightList
+      .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
+      .join('');
+
+    const charCfg = CHARACTER_CONFIGS[primary.characterId];
+    const cd = Math.ceil(primary.abilityCooldown);
+    this.modeChip.textContent = `${modeDef.name}${players.length > 4 ? ` · ${players.length}J` : ''}`;
+    if (isSpectator) {
+      this.abilityChip.textContent = 'Modo Espectador';
+      this.instabChip.textContent = 'Vista panorámica (V)';
+      this.instabChip.classList.remove('is-high');
+    } else {
+      this.abilityChip.textContent =
+        cd > 0 ? `Q · ${charCfg.abilityName} (${cd}s)` : `Q · ${charCfg.abilityName}: Listo`;
+      const inst = Math.round(primary.instability);
+      this.instabChip.textContent = `Inestabilidad: ${inst}%`;
+      this.instabChip.classList.toggle('is-high', inst >= 51);
+    }
+
+    this.timerEl.textContent = formatClock(match.timeRemainingSec);
+    this.timerEl.classList.toggle('is-warning', match.phase === 'final30');
+    this.timerEl.classList.toggle('is-urgent', match.phase === 'final10');
+
+    if (match.phase === 'countdown') {
+      this.countdownBanner.classList.remove('hidden');
+      const sec = Math.ceil(match.countdownTimer);
+      this.countdownBanner.textContent = sec > 0 ? String(sec) : '¡YA!';
+    } else {
+      this.countdownBanner.classList.add('hidden');
+    }
+
+    // Minimapa automático para escenarios grandes (5 a 12 participantes)
+    const showMinimap = players.length > 4 && !this.touchVisible;
+    this.minimapCanvas.classList.toggle('hidden', !showMinimap);
+    if (showMinimap) {
+      this.drawMinimap(map, players, chickens);
+    }
+
+    if (match.phase === 'finished' && !this.resultsShown) {
+      this.showResults(match, players);
+    }
+  }
+
+  private drawMinimap(
+    map: FarmMapConfig,
+    players: readonly PlayerState[],
+    chickens: readonly ChickenState[]
+  ): void {
+    const ctx = this.minimapCtx;
+    const w = this.minimapCanvas.width;
+    const h = this.minimapCanvas.height;
+    const toX = (x: number) => ((x + map.halfSize) / (map.halfSize * 2)) * w;
+    const toY = (z: number) => ((z + map.halfSize) / (map.halfSize * 2)) * h;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = map.isFrozen ? '#cfe8ff' : '#3a7a38';
+    ctx.fillRect(0, 0, w, h);
+
+    // Río
+    ctx.fillStyle = '#36b5e0';
+    ctx.fillRect(0, toY(-4), w, (8 / (map.halfSize * 2)) * h);
+
+    // Corrales
+    for (const c of map.corrals) {
+      ctx.strokeStyle = c.colorCss;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(
+        toX(c.centerX - c.halfX),
+        toY(c.centerZ - c.halfZ),
+        (c.halfX * 2 / (map.halfSize * 2)) * w,
+        (c.halfZ * 2 / (map.halfSize * 2)) * h
+      );
+    }
+
+    // Gallina dorada
+    for (const ch of chickens) {
+      if (ch.type === 'golden' && ch.corralId === null) {
+        ctx.fillStyle = '#ffe047';
+        ctx.beginPath();
+        ctx.arc(toX(ch.position.x), toY(ch.position.z), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Participantes
+    for (const p of players) {
+      if (p.invisibleTimer > 0 && p.id !== 'player-1') continue;
+      ctx.fillStyle = p.colorCss;
+      ctx.beginPath();
+      ctx.arc(toX(p.position.x), toY(p.position.z), p.id === 'player-1' ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (p.id === 'player-1') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+
+  private showResults(match: MatchState, players: readonly PlayerState[]): void {
+    this.resultsShown = true;
+    const sorted = [...players].sort((a, b) => b.score - a.score);
+    const winners = players.filter((p) => match.winnerIds.includes(p.id));
+    this.resultsWinnerTitle.textContent =
+      winners.length > 1
+        ? `¡Empate: ${winners.slice(0, 2).map((w) => w.name).join(' y ')}!`
+        : `¡Ganó ${winners[0]?.name ?? 'Pancho'}!`;
+
+    this.podiumGrid.innerHTML = sorted
+      .slice(0, 8)
+      .map(
+        (p, idx) => `
+        <div class="podium-col rank-${idx + 1}">
+          <span class="podium-rank">#${idx + 1}</span>
+          <strong>${p.name}</strong>
+          <span class="podium-score">${p.score} pts</span>
+          <span class="podium-meta">${p.stats.deliveries} ent. · ${p.stats.stolenChickens} rob.</span>
+        </div>`
+      )
+      .join('');
+
+    this.awardsList.innerHTML = match.awards
+      .map(
+        (a) => `
+        <div class="award-item">
+          <strong>${a.title}</strong>
+          <span>${a.playerName} — ${a.detail}</span>
+        </div>`
+      )
+      .join('');
+
+    this.resultsModal.classList.remove('hidden');
+  }
+
+  public updateDiagnostics(data: DiagnosticsData): void {
+    if (!this.diagVisible) return;
+    const perfMem = (performance as ChromeMemoryPerformance).memory;
+    const memStr = perfMem ? `${(perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(1)} MB` : 'N/D';
+    const rows: [string, string][] = [
+      ['FPS', data.fps.toFixed(1)],
+      ['Fotograma', `${data.frameTimeMs.toFixed(2)} ms`],
+      ['Simulación (60Hz)', `${data.sim.stepTimeMs.toFixed(2)} ms`],
+      ['Físicas', `${data.sim.physicsTimeMs.toFixed(2)} ms`],
+      ['IA Gallinas/Bots', `${data.sim.aiTimeMs.toFixed(2)} ms`],
+      ['Renderizado', `${data.renderTimeMs.toFixed(2)} ms`],
+      ['Entidades', String(data.sim.entityCount)],
+      ['Gallinas / Bots', `${data.sim.chickenCount} / ${data.sim.botCount}`],
+      ['Draw Calls', String(data.drawCalls)],
+      ['Triángulos', data.triangles.toLocaleString('es-ES')],
+      ['Texturas activas', String(data.textures)],
+      ['Memoria JS', memStr],
+      ['Calidad', `${data.qualityPreset} (${data.effectiveTier})`],
+    ];
+    this.diagGrid.innerHTML = rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  }
+}

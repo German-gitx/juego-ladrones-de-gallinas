@@ -1,0 +1,234 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents,
+} from '@chicken-heist/network';
+import { RoomManager } from './RoomManager.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CLIENT_DIST_DIR = path.resolve(__dirname, '../../client/dist');
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+};
+
+function serveStaticClient(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const rawUrl = req.url ?? '/';
+  const pathname = decodeURIComponent(rawUrl.split('?')[0] ?? '/');
+
+  if (pathname === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: true, service: 'chicken-heist-server' }));
+    return;
+  }
+
+  // Si el cliente compilado existe (ej. despliegue en Render), servir la app web + assets
+  if (fs.existsSync(CLIENT_DIST_DIR)) {
+    const requestedPath = pathname === '/' ? '/index.html' : pathname;
+    const resolvedPath = path.resolve(CLIENT_DIST_DIR, `.${requestedPath}`);
+
+    // Prevenir path traversal fuera de dist/
+    if (resolvedPath.startsWith(CLIENT_DIST_DIR) && fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
+      const ext = path.extname(resolvedPath).toLowerCase();
+      const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+      const cacheControl = pathname.startsWith('/assets/')
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache';
+      res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': cacheControl });
+      fs.createReadStream(resolvedPath).pipe(res);
+      return;
+    }
+
+    // Fallback SPA a index.html para enlaces de invitación (?room=CODE)
+    const indexPath = path.join(CLIENT_DIST_DIR, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      fs.createReadStream(indexPath).pipe(res);
+      return;
+    }
+  }
+
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Chicken Heist! Authoritative Multiplayer Server (Socket.IO)');
+}
+
+const PORT = Number(process.env.PORT ?? 3001);
+const SIM_HZ = 60;
+const SNAPSHOT_EVERY_N_TICKS = 3; // 20 Hz snapshots autoritativos
+
+export function startMultiplayerServer(port = PORT): {
+  httpServer: http.Server;
+  io: Server<ClientToServerEvents, ServerToClientEvents>;
+  roomManager: RoomManager;
+  close: () => Promise<void>;
+} {
+  const httpServer = http.createServer((req, res) => {
+    serveStaticClient(req, res);
+  });
+
+  const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+    cors: {
+      origin: process.env.CORS_ORIGIN || '*',
+      methods: ['GET', 'POST'],
+    },
+  });
+
+  const roomManager = new RoomManager();
+  let serverTick = 0;
+
+  io.on('connection', (socket) => {
+    socket.on('room:create', (payload, cb) => {
+      const res = roomManager.createRoom(socket.id, payload);
+      if (res.ok && res.code && res.room) {
+        void socket.join(res.code);
+        io.to(res.code).emit('room:state', res.room);
+      }
+      cb(res);
+    });
+
+    socket.on('room:join', (payload, cb) => {
+      const res = roomManager.joinRoom(socket.id, payload);
+      if (res.ok && res.code && res.room) {
+        void socket.join(res.code);
+        io.to(res.code).emit('room:state', res.room);
+
+        // Si se reconectó o entró como espectador a una partida en curso, sincronizar inicio
+        const managed = roomManager.getRoomByCode(res.code);
+        if (managed && managed.status === 'playing' && managed.world) {
+          const member = managed.members.find((m) => m.socketId === socket.id);
+          socket.emit('game:started', {
+            room: res.room,
+            mapSeed: managed.mapSeed,
+            localPlayerId: member?.isSpectator ? null : (member?.playerId ?? null),
+            isSpectator: Boolean(member?.isSpectator),
+          });
+          socket.emit('game:snapshot', managed.world.getSnapshot());
+        }
+      }
+      cb(res);
+    });
+
+    socket.on('room:updateMember', (patch) => {
+      const room = roomManager.updateMember(socket.id, patch);
+      if (room) {
+        io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+      }
+    });
+
+    socket.on('room:updateConfig', (patch) => {
+      const room = roomManager.updateConfig(socket.id, patch);
+      if (room) {
+        io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+      }
+    });
+
+    socket.on('room:kick', (targetSocketId) => {
+      const res = roomManager.kickMember(socket.id, targetSocketId);
+      if (res) {
+        io.to(targetSocketId).emit('room:kicked', {
+          reason: 'El anfitrión te ha expulsado de la sala.',
+        });
+        const targetSocket = io.sockets.sockets.get(targetSocketId);
+        void targetSocket?.leave(res.room.code);
+        io.to(res.room.code).emit('room:state', roomManager.serializeRoom(res.room));
+      }
+    });
+
+    const emitMatchStart = (cb?: (res: ReturnType<RoomManager['startMatch']>) => void): void => {
+      const res = roomManager.startMatch(socket.id);
+      if (res.ok && res.managedRoom && res.room) {
+        const managed = res.managedRoom;
+        for (const m of managed.members) {
+          if (!m.connected) continue;
+          io.to(m.socketId).emit('game:started', {
+            room: res.room,
+            mapSeed: managed.mapSeed,
+            localPlayerId: m.isSpectator ? null : m.playerId,
+            isSpectator: m.isSpectator,
+          });
+        }
+      }
+      cb?.(res);
+    };
+
+    socket.on('room:start', (cb) => emitMatchStart(cb));
+    socket.on('room:rematch', (cb) => emitMatchStart(cb));
+
+    socket.on('game:input', (packet) => {
+      roomManager.handleInput(socket.id, packet);
+    });
+
+    socket.on('room:leave', () => {
+      const existing = roomManager.getRoomBySocket(socket.id);
+      const code = existing?.code;
+      const updated = roomManager.leaveRoom(socket.id, false);
+      if (code) void socket.leave(code);
+      if (updated) {
+        io.to(updated.code).emit('room:state', roomManager.serializeRoom(updated));
+      }
+    });
+
+    socket.on('disconnect', () => {
+      const updated = roomManager.leaveRoom(socket.id, true);
+      if (updated) {
+        io.to(updated.code).emit('room:state', roomManager.serializeRoom(updated));
+      }
+    });
+  });
+
+  // Bucle de simulación autoritativo a 60 Hz, enviando snapshots a 20 Hz por sala activa
+  const tickInterval = setInterval(() => {
+    serverTick += 1;
+    const shouldBroadcast = serverTick % SNAPSHOT_EVERY_N_TICKS === 0;
+    for (const room of roomManager.getAllActiveRooms()) {
+      if (room.status !== 'playing') continue;
+      const snap = roomManager.stepRoom(room, 1 / SIM_HZ);
+      if (snap && shouldBroadcast) {
+        io.to(room.code).emit('game:snapshot', snap);
+      }
+    }
+  }, Math.round(1000 / SIM_HZ));
+
+  httpServer.listen(port, '0.0.0.0', () => {
+    console.log(`[ChickenHeist Server] Escuchando en http://localhost:${port}`);
+  });
+
+  return {
+    httpServer,
+    io,
+    roomManager,
+    close: async () => {
+      clearInterval(tickInterval);
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    },
+  };
+}
+
+// Ejecutar automáticamente solo cuando se invoca directamente como script principal
+const isDirectRun =
+  process.argv[1] &&
+  (process.argv[1].endsWith('index.ts') || process.argv[1].endsWith('index.js'));
+if (isDirectRun) {
+  startMultiplayerServer();
+}

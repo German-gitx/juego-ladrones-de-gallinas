@@ -1,0 +1,336 @@
+import type { PlayerInput } from '@chicken-heist/shared';
+import { clamp } from '@chicken-heist/shared';
+
+export interface InputCallbacks {
+  onOrbit(deltaYaw: number, deltaPitch: number): void;
+  onZoom(delta: number): void;
+  onRecenter(): void;
+  onToggleCameraMode(): void;
+  onToggleDiagnostics(): void;
+  onTogglePause(): void;
+}
+
+export class InputManager {
+  private readonly keys = new Set<string>();
+  private touchMoveX = 0;
+  private touchMoveZ = 0;
+  private touchJump = false;
+  private touchSprint = false;
+  private touchAction = false;
+  private touchAbility = false;
+  private touchPush = false;
+
+  private isMouseDragging = false;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+
+  private joystickPointerId: number | null = null;
+  private joystickOriginX = 0;
+  private joystickOriginY = 0;
+  private cameraTouchPointerId: number | null = null;
+  private lastCameraTouchX = 0;
+  private lastCameraTouchY = 0;
+
+  private readonly cleanups: (() => void)[] = [];
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly callbacks: InputCallbacks
+  ) {
+    this.bindKeyboardAndMouse();
+  }
+
+  private bindKeyboardAndMouse(): void {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.callbacks.onToggleDiagnostics();
+        return;
+      }
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        this.callbacks.onTogglePause();
+        return;
+      }
+      if (e.code === 'KeyC' && !e.repeat) {
+        this.callbacks.onRecenter();
+      }
+      if (e.code === 'KeyV' && !e.repeat) {
+        this.callbacks.onToggleCameraMode();
+      }
+      if (
+        e.code === 'Space' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+      }
+      this.keys.add(e.code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent): void => {
+      this.keys.delete(e.code);
+    };
+
+    const onBlur = (): void => {
+      this.clearAllInputs();
+    };
+
+    const onVisibilityChange = (): void => {
+      if (document.hidden) {
+        this.clearAllInputs();
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent): void => {
+      if (e.button === 0 || e.button === 2) {
+        this.isMouseDragging = true;
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+      }
+    };
+
+    const onMouseMove = (e: MouseEvent): void => {
+      if (!this.isMouseDragging) return;
+      const dx = e.clientX - this.lastMouseX;
+      const dy = e.clientY - this.lastMouseY;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      this.callbacks.onOrbit(-dx * 0.006, dy * 0.0045);
+    };
+
+    const onMouseUp = (): void => {
+      this.isMouseDragging = false;
+    };
+
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      this.callbacks.onZoom(Math.sign(e.deltaY) * 1.15);
+    };
+
+    const onContextMenu = (e: MouseEvent): void => {
+      e.preventDefault();
+    };
+
+    // Control táctil de cámara arrastrando sobre el lienzo libre
+    const onCanvasPointerDown = (e: PointerEvent): void => {
+      if (e.pointerType !== 'touch') return;
+      if (this.cameraTouchPointerId !== null) return;
+      this.cameraTouchPointerId = e.pointerId;
+      this.lastCameraTouchX = e.clientX;
+      this.lastCameraTouchY = e.clientY;
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent): void => {
+      if (e.pointerId !== this.cameraTouchPointerId) return;
+      const dx = e.clientX - this.lastCameraTouchX;
+      const dy = e.clientY - this.lastCameraTouchY;
+      this.lastCameraTouchX = e.clientX;
+      this.lastCameraTouchY = e.clientY;
+      this.callbacks.onOrbit(-dx * 0.007, dy * 0.005);
+    };
+
+    const onCanvasPointerEnd = (e: PointerEvent): void => {
+      if (e.pointerId === this.cameraTouchPointerId) {
+        this.cameraTouchPointerId = null;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    this.canvas.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    this.canvas.addEventListener('wheel', onWheel, { passive: false });
+    this.canvas.addEventListener('contextmenu', onContextMenu);
+    this.canvas.addEventListener('pointerdown', onCanvasPointerDown);
+    window.addEventListener('pointermove', onCanvasPointerMove);
+    window.addEventListener('pointerup', onCanvasPointerEnd);
+    window.addEventListener('pointercancel', onCanvasPointerEnd);
+
+    this.cleanups.push(() => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      this.canvas.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      this.canvas.removeEventListener('wheel', onWheel);
+      this.canvas.removeEventListener('contextmenu', onContextMenu);
+      this.canvas.removeEventListener('pointerdown', onCanvasPointerDown);
+      window.removeEventListener('pointermove', onCanvasPointerMove);
+      window.removeEventListener('pointerup', onCanvasPointerEnd);
+      window.removeEventListener('pointercancel', onCanvasPointerEnd);
+    });
+  }
+
+  public bindTouchControls(
+    joystickBase: HTMLElement,
+    joystickKnob: HTMLElement,
+    buttons: {
+      jump: HTMLElement;
+      sprint: HTMLElement;
+      action: HTMLElement;
+      push: HTMLElement;
+      ability: HTMLElement;
+    }
+  ): void {
+    const maxRadius = 42;
+
+    const resetJoystick = (): void => {
+      this.joystickPointerId = null;
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+      joystickKnob.style.transform = 'translate(-50%, -50%)';
+    };
+
+    const onJoyDown = (e: PointerEvent): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.joystickPointerId !== null) return;
+      this.joystickPointerId = e.pointerId;
+      joystickBase.setPointerCapture(e.pointerId);
+      const rect = joystickBase.getBoundingClientRect();
+      this.joystickOriginX = rect.left + rect.width * 0.5;
+      this.joystickOriginY = rect.top + rect.height * 0.5;
+      updateJoy(e.clientX, e.clientY);
+    };
+
+    const updateJoy = (clientX: number, clientY: number): void => {
+      const dx = clientX - this.joystickOriginX;
+      const dy = clientY - this.joystickOriginY;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, maxRadius);
+      const angle = Math.atan2(dy, dx);
+      const nx = Math.cos(angle) * clampedDist;
+      const ny = Math.sin(angle) * clampedDist;
+
+      joystickKnob.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+      this.touchMoveX = clamp(nx / maxRadius, -1, 1);
+      this.touchMoveZ = clamp(ny / maxRadius, -1, 1);
+    };
+
+    const onJoyMove = (e: PointerEvent): void => {
+      if (e.pointerId !== this.joystickPointerId) return;
+      e.preventDefault();
+      updateJoy(e.clientX, e.clientY);
+    };
+
+    const onJoyEnd = (e: PointerEvent): void => {
+      if (e.pointerId !== this.joystickPointerId) return;
+      resetJoystick();
+    };
+
+    joystickBase.addEventListener('pointerdown', onJoyDown);
+    joystickBase.addEventListener('pointermove', onJoyMove);
+    joystickBase.addEventListener('pointerup', onJoyEnd);
+    joystickBase.addEventListener('pointercancel', onJoyEnd);
+
+    const bindHoldButton = (el: HTMLElement, setter: (pressed: boolean) => void): void => {
+      const down = (e: PointerEvent): void => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.classList.add('is-pressed');
+        setter(true);
+      };
+      const up = (e: PointerEvent): void => {
+        e.preventDefault();
+        el.classList.remove('is-pressed');
+        setter(false);
+      };
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      el.addEventListener('pointerleave', up);
+      this.cleanups.push(() => {
+        el.removeEventListener('pointerdown', down);
+        el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+        el.removeEventListener('pointerleave', up);
+      });
+    };
+
+    bindHoldButton(buttons.jump, (v) => (this.touchJump = v));
+    bindHoldButton(buttons.sprint, (v) => (this.touchSprint = v));
+    bindHoldButton(buttons.action, (v) => (this.touchAction = v));
+    bindHoldButton(buttons.push, (v) => (this.touchPush = v));
+    bindHoldButton(buttons.ability, (v) => (this.touchAbility = v));
+
+    this.cleanups.push(() => {
+      joystickBase.removeEventListener('pointerdown', onJoyDown);
+      joystickBase.removeEventListener('pointermove', onJoyMove);
+      joystickBase.removeEventListener('pointerup', onJoyEnd);
+      joystickBase.removeEventListener('pointercancel', onJoyEnd);
+    });
+  }
+
+  public sampleInput(cameraYaw: number): PlayerInput {
+    let moveX = this.touchMoveX;
+    let moveZ = this.touchMoveZ;
+
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
+
+    let jump = this.keys.has('Space') || this.touchJump;
+    let sprint =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
+    let action = this.keys.has('KeyE') || this.touchAction;
+    let ability = this.keys.has('KeyQ') || this.touchAbility;
+    let push = this.keys.has('KeyF') || this.touchPush;
+    const drop = this.keys.has('KeyR');
+
+    // Soporte Gamepad API con zona muerta
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = pads[0];
+    if (pad) {
+      const deadzone = 0.16;
+      const ax = pad.axes[0] ?? 0;
+      const az = pad.axes[1] ?? 0;
+      if (Math.abs(ax) > deadzone) moveX += ax;
+      if (Math.abs(az) > deadzone) moveZ += az;
+      if (pad.buttons[0]?.pressed) jump = true;
+      if (pad.buttons[1]?.pressed) push = true;
+      if (pad.buttons[2]?.pressed) action = true;
+      if (pad.buttons[3]?.pressed) ability = true;
+      if (pad.buttons[5]?.pressed || pad.buttons[7]?.pressed) sprint = true;
+    }
+
+    return {
+      moveX: clamp(moveX, -1, 1),
+      moveZ: clamp(moveZ, -1, 1),
+      jump,
+      sprint,
+      action,
+      ability,
+      push,
+      drop,
+      cameraYaw,
+    };
+  }
+
+  public clearAllInputs(): void {
+    this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.touchJump = false;
+    this.touchSprint = false;
+    this.touchAction = false;
+    this.touchAbility = false;
+    this.touchPush = false;
+    this.isMouseDragging = false;
+    this.joystickPointerId = null;
+    this.cameraTouchPointerId = null;
+  }
+
+  public dispose(): void {
+    for (const fn of this.cleanups) fn();
+    this.cleanups.length = 0;
+  }
+}

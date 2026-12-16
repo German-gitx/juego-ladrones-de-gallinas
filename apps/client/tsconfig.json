@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "noEmit": true
+  },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/game-config" },
+    { "path": "../../packages/simulation" },
+    { "path": "../../packages/network" }
+  ],
+  "include": ["src/**/*.ts"]
+}

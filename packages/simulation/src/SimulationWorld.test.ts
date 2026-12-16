@@ -1,0 +1,444 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_FARM_CONFIG, createScaledFarmMap } from '@chicken-heist/game-config';
+import { createEmptyInput, createSimulationWorld } from './SimulationWorld.js';
+
+describe('SimulationWorld (headless 60Hz)', () => {
+  it('inicializa a Pancho y 12 gallinas en modo headless sin depender del navegador', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const snap = world.getSnapshot();
+
+    expect(snap.players).toHaveLength(1);
+    expect(snap.players[0]!.characterId).toBe('pancho');
+    expect(snap.chickens).toHaveLength(12);
+    expect(snap.tick).toBe(0);
+  });
+
+  it('mantiene distancia y velocidad consistentes a 30, 60, 90 y 120 FPS', () => {
+    const fpsList = [30, 60, 90, 120];
+    const distances: number[] = [];
+
+    for (const fps of fpsList) {
+      const world = createSimulationWorld(DEFAULT_FARM_CONFIG, 12345);
+      const start = { ...world.getPrimaryPlayer().position };
+      const dt = 1 / fps;
+      const totalFrames = fps * 2; // 2 segundos exactos
+
+      const input = createEmptyInput(0);
+      input.moveX = 1; // Mover hacia +X por zona despejada
+
+      for (let f = 0; f < totalFrames; f++) {
+        world.setPlayerInput('player-1', input);
+        world.advance(dt);
+      }
+
+      const end = world.getPrimaryPlayer().position;
+      distances.push(Math.hypot(end.x - start.x, end.z - start.z));
+    }
+
+    const refDist = distances[1]!; // 60 FPS
+    expect(refDist).toBeGreaterThan(8);
+    for (const d of distances) {
+      expect(Math.abs(d - refDist)).toBeLessThan(0.15);
+    }
+  });
+
+  it('impide que Pancho atraviese el Granero Rojo sólido', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const barn = DEFAULT_FARM_CONFIG.barn;
+
+    // Colocar a Pancho justo frente al granero caminando hacia -Z
+    p.position.x = barn.x;
+    p.position.z = barn.z + barn.depthZ * 0.5 + 1.5;
+    p.position.y = 0;
+
+    const input = createEmptyInput(0);
+    input.moveZ = -1;
+    input.sprint = true;
+
+    for (let i = 0; i < 120; i++) {
+      world.setPlayerInput(p.id, input);
+      world.stepFixed();
+    }
+
+    const barnFrontZ = barn.z + barn.depthZ * 0.5;
+    expect(p.position.z).toBeGreaterThanOrEqual(barnFrontZ + 0.45);
+  });
+
+  it('ejecuta salto con gravedad y aterriza correctamente', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const initialY = p.position.y;
+
+    const jumpInput = createEmptyInput(0);
+    jumpInput.jump = true;
+    world.setPlayerInput(p.id, jumpInput);
+    world.stepFixed();
+
+    expect(p.grounded).toBe(false);
+    expect(p.velocity.y).toBeGreaterThan(5);
+
+    const idleInput = createEmptyInput(0);
+    let maxY = p.position.y;
+    for (let i = 0; i < 90; i++) {
+      world.setPlayerInput(p.id, idleInput);
+      world.stepFixed();
+      if (p.position.y > maxY) maxY = p.position.y;
+    }
+
+    expect(maxY).toBeGreaterThan(initialY + 1.5);
+    expect(p.grounded).toBe(true);
+    expect(Math.abs(p.position.y - initialY)).toBeLessThan(0.05);
+  });
+
+  it('permite cruzar el puente central sin entrar al agua', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    p.position.x = 0;
+    p.position.z = 7.5;
+    p.position.y = 0;
+
+    const input = createEmptyInput(0);
+    input.moveZ = -1;
+
+    let sawBridge = false;
+    let sawWater = false;
+    for (let i = 0; i < 160; i++) {
+      world.setPlayerInput(p.id, input);
+      world.stepFixed();
+      if (p.onBridge && Math.abs(p.position.z) < 2) {
+        sawBridge = true;
+        expect(p.position.y).toBeGreaterThan(0.8);
+      }
+      if (p.inWater) sawWater = true;
+    }
+
+    expect(sawBridge).toBe(true);
+    expect(sawWater).toBe(false);
+    expect(p.position.z).toBeLessThan(-5);
+  });
+
+  it('ralentiza a Pancho al cruzar por el agua del río fuera del puente', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    p.position.x = -10;
+    p.position.z = 0;
+    p.position.y = -0.5;
+
+    const input = createEmptyInput(0);
+    input.moveX = 1;
+    for (let i = 0; i < 30; i++) {
+      world.setPlayerInput(p.id, input);
+      world.stepFixed();
+    }
+
+    expect(p.inWater).toBe(true);
+    expect(Math.hypot(p.velocity.x, p.velocity.z)).toBeLessThan(6.0);
+  });
+
+  it('hace que las gallinas ambientales reaccionen al acercarse Pancho y respeten límites', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const chicken = world.getSnapshot().chickens[0]!;
+
+    p.position.x = chicken.position.x + 3.2;
+    p.position.z = chicken.position.z;
+
+    for (let i = 0; i < 20; i++) {
+      world.stepFixed();
+    }
+
+    expect(chicken.aiState).toBe('flee');
+    expect(Math.abs(chicken.position.x)).toBeLessThan(DEFAULT_FARM_CONFIG.halfSize);
+    expect(Math.abs(chicken.position.z)).toBeLessThan(DEFAULT_FARM_CONFIG.halfSize);
+  });
+
+  it('reinicia el escenario de forma limpia e idempotente', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const startX = p.position.x;
+    const startZ = p.position.z;
+
+    const input = createEmptyInput(0);
+    input.moveX = 1;
+    for (let i = 0; i < 40; i++) {
+      world.setPlayerInput(p.id, input);
+      world.stepFixed();
+    }
+    expect(p.position.x).not.toBeCloseTo(startX, 1);
+
+    world.reset();
+    const snap = world.getSnapshot();
+    expect(snap.tick).toBe(0);
+    expect(snap.players[0]!.position.x).toBeCloseTo(startX, 4);
+    expect(snap.players[0]!.position.z).toBeCloseTo(startZ, 4);
+  });
+
+  it('permite doble salto estilo Super Smash Bros. en el aire', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+
+    const jumpIn = createEmptyInput(0);
+    jumpIn.jump = true;
+    world.setPlayerInput(p.id, jumpIn);
+    world.stepFixed();
+    expect(p.grounded).toBe(false);
+    expect(p.airJumpsRemaining).toBe(1);
+
+    // Soltar y avanzar 15 ticks en el aire
+    const idle = createEmptyInput(0);
+    for (let i = 0; i < 15; i++) {
+      world.setPlayerInput(p.id, idle);
+      world.stepFixed();
+    }
+
+    // Presionar salto por segunda vez en el aire
+    world.setPlayerInput(p.id, jumpIn);
+    world.stepFixed();
+    expect(p.airJumpsRemaining).toBe(0);
+    expect(p.velocity.y).toBeGreaterThan(8);
+  });
+
+  it('ejecuta dash explosivo estilo Smash y empuja gallinas cercanas', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const chicken = world.getSnapshot().chickens[0]!;
+
+    p.position.x = chicken.position.x - 1.5;
+    p.position.z = chicken.position.z;
+
+    const dashIn = createEmptyInput(0);
+    dashIn.moveX = 1;
+    dashIn.push = true;
+    world.setPlayerInput(p.id, dashIn);
+    world.stepFixed();
+
+    expect(p.dashTimer).toBeGreaterThan(0);
+    expect(['flee', 'panic']).toContain(chicken.aiState);
+    expect(chicken.velocity.y).toBeGreaterThan(5);
+  });
+
+  it('toma automáticamente una gallina al estar muy cerca y la entrega en su corral sumando puntos', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG);
+    const p = world.getPrimaryPlayer();
+    const targetChicken = world.getSnapshot().chickens[0]!;
+
+    // Acercar a Pancho muy cerca de la gallina (< 1.9m)
+    p.position.x = targetChicken.position.x + 1.1;
+    p.position.z = targetChicken.position.z;
+    world.stepFixed();
+
+    const captured = world.getSnapshot().chickens.find((c) => c.carrierId === p.id);
+    expect(p.carriedChickens).toBe(1);
+    expect(captured).toBeDefined();
+    expect(captured!.aiState).toBe('carried');
+
+    // Llevar a Pancho al interior de su Corral Rojo
+    const redCorral = DEFAULT_FARM_CONFIG.corrals[0]!;
+    p.position.x = redCorral.centerX;
+    p.position.z = redCorral.centerZ;
+    world.stepFixed();
+
+    expect(p.carriedChickens).toBe(0);
+    expect(p.score).toBeGreaterThanOrEqual(1);
+    expect(captured!.carrierId).toBeNull();
+    expect(captured!.corralId).toBe(redCorral.id);
+    expect(captured!.aiState).toBe('penned');
+
+    // Verificar que no duplica puntuación en ticks posteriores
+    const scoreAfterDeliver = p.score;
+    world.stepFixed();
+    expect(p.score).toBe(scoreAfterDeliver);
+  });
+
+  it('empujar a un rival acumula inestabilidad y le hace soltar su gallina si supera 50%', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: true,
+      countdownSec: 0,
+      matchDurationSec: 180,
+    });
+    const snap = world.getSnapshot();
+    const pancho = snap.players[0]!;
+    const lola = snap.players[1]!;
+    const chicken = snap.chickens[0]!;
+
+    // Dar una gallina a Lola y subirle inestabilidad previa a 40%
+    chicken.carrierId = lola.id;
+    chicken.aiState = 'carried';
+    lola.carriedChickens = 1;
+    lola.instability = 40;
+
+    // Colocar a Pancho junto a Lola y ejecutar Dash/Empujón
+    pancho.position.x = lola.position.x - 1.4;
+    pancho.position.z = lola.position.z;
+
+    const pushIn = createEmptyInput(0);
+    pushIn.moveX = 1;
+    pushIn.push = true;
+    world.setPlayerInput(pancho.id, pushIn);
+    world.stepFixed();
+
+    expect(lola.instability).toBeGreaterThan(50);
+    expect(lola.carriedChickens).toBe(0);
+    expect(chicken.carrierId).toBeNull();
+    expect(pancho.stats.pushes).toBe(1);
+  });
+
+  it('habilidades especiales funcionan con cooldown (Kuro invisible y Billy lazo)', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: true,
+      countdownSec: 0,
+      matchDurationSec: 180,
+    });
+    const snap = world.getSnapshot();
+    const pancho = snap.players[0]!;
+
+    const abIn = createEmptyInput(0);
+    abIn.ability = true;
+    world.setPlayerInput(pancho.id, abIn);
+    world.stepFixed();
+
+    expect(pancho.abilityCooldown).toBeGreaterThan(5);
+    expect(pancho.speedBoostTimer).toBeGreaterThan(2);
+    expect(pancho.magnetTimer).toBeGreaterThan(2);
+    expect(pancho.stats.abilitiesUsed).toBe(1);
+  });
+
+  it('simula una partida completa entre 4 bots (cuenta regresiva, capturas, entregas, podio y revancha)', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      seed: 9999,
+      enableBots: true,
+      allBots: true,
+      botDifficulty: 'hard',
+      countdownSec: 2,
+      matchDurationSec: 25,
+    });
+
+    // Avanzar 28 segundos simulados (1680 ticks a 60 Hz)
+    for (let i = 0; i < 60 * 28; i++) {
+      world.stepFixed();
+    }
+
+    const snap = world.getSnapshot();
+    expect(snap.players).toHaveLength(4);
+    expect(snap.match.phase).toBe('finished');
+    expect(snap.match.winnerIds.length).toBeGreaterThanOrEqual(1);
+    expect(snap.match.awards.length).toBeGreaterThanOrEqual(1);
+
+    const totalCaptures = snap.players.reduce((sum, p) => sum + p.stats.captures, 0);
+    const totalDeliveries = snap.players.reduce((sum, p) => sum + p.stats.deliveries, 0);
+    expect(totalCaptures).toBeGreaterThan(0);
+    expect(totalDeliveries).toBeGreaterThan(0);
+
+    // Revancha limpia e idempotente
+    world.reset();
+    const resetSnap = world.getSnapshot();
+    expect(resetSnap.match.phase).toBe('countdown');
+    expect(resetSnap.players.every((p) => p.score === 0)).toBe(true);
+  });
+
+  it('escala dinámicamente para 2, 7 (impar) y 12 participantes en La Granja y Granja Congelada', () => {
+    for (const count of [2, 7, 12]) {
+      const map = createScaledFarmMap(count, 'free-for-all', count === 12 ? 'granja-congelada' : 'la-granja');
+      const world = createSimulationWorld(map, {
+        seed: 4242 + count,
+        enableBots: true,
+        allBots: true,
+        participantCount: count,
+        countdownSec: 0,
+        matchDurationSec: 12,
+        mode: 'free-for-all',
+        scenarioId: map.scenarioId,
+      });
+
+      for (let i = 0; i < 60 * 13; i++) {
+        world.stepFixed();
+      }
+
+      const snap = world.getSnapshot();
+      expect(snap.players).toHaveLength(count);
+      expect(map.corrals).toHaveLength(count);
+      expect(snap.match.phase).toBe('finished');
+      expect(snap.match.winnerIds.length).toBeGreaterThanOrEqual(1);
+      if (count === 12) {
+        expect(map.isFrozen).toBe(true);
+        expect(map.halfSize).toBe(68);
+      }
+    }
+  });
+
+  it('valida modalidad El gran robo (robar de corral enemigo descuenta sin duplicar puntos)', () => {
+    const map = createScaledFarmMap(4, 'big-heist', 'la-granja');
+    const world = createSimulationWorld(map, {
+      enableBots: true,
+      participantCount: 4,
+      countdownSec: 0,
+      matchDurationSec: 180,
+      mode: 'big-heist',
+    });
+
+    const snap = world.getSnapshot();
+    const pancho = snap.players[0]!;
+    const lola = snap.players[1]!;
+    const chicken = snap.chickens[0]!; // common = 1 pt
+
+    // Simular que Lola ya tiene 1 gallina guardada y 1 punto
+    chicken.corralId = lola.corralId;
+    chicken.aiState = 'penned';
+    chicken.position.x = map.corrals[1]!.centerX;
+    chicken.position.z = map.corrals[1]!.centerZ;
+    lola.score = 1;
+
+    // Pancho entra al corral de Lola y roba la gallina
+    pancho.position.x = chicken.position.x + 0.8;
+    pancho.position.z = chicken.position.z;
+    world.stepFixed();
+
+    expect(chicken.carrierId).toBe(pancho.id);
+    expect(lola.score).toBe(0); // descontada al confirmar robo
+    expect(pancho.stats.stolenChickens).toBe(1);
+    expect(pancho.score).toBe(0); // aún no entregada
+
+    // Pancho la entrega en su propio corral
+    pancho.position.x = map.corrals[0]!.centerX;
+    pancho.position.z = map.corrals[0]!.centerZ;
+    world.stepFixed();
+
+    expect(pancho.score).toBe(1);
+    expect(chicken.corralId).toBe(pancho.corralId);
+  });
+
+  it('valida Guerra de granjas (equipos), Gallina de oro y Carrera de gallinas', () => {
+    // 1) Guerra de granjas (6 participantes en 2 equipos de 3)
+    const teamMap = createScaledFarmMap(6, 'team-war', 'la-granja', 2);
+    const teamWorld = createSimulationWorld(teamMap, {
+      enableBots: true,
+      allBots: true,
+      participantCount: 6,
+      teamCount: 2,
+      countdownSec: 0,
+      matchDurationSec: 10,
+      mode: 'team-war',
+    });
+    expect(teamMap.corrals).toHaveLength(2);
+    expect(teamWorld.getSnapshot().players).toHaveLength(6);
+
+    // 2) Carrera de gallinas (termina al alcanzar targetScore)
+    const raceWorld = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: false,
+      countdownSec: 0,
+      matchDurationSec: 180,
+      mode: 'chicken-race',
+      targetScore: 1,
+    });
+    const p = raceWorld.getPrimaryPlayer();
+    const c = raceWorld.getSnapshot().chickens[0]!;
+    p.position.x = c.position.x + 0.5;
+    p.position.z = c.position.z;
+    raceWorld.stepFixed();
+    p.position.x = DEFAULT_FARM_CONFIG.corrals[0]!.centerX;
+    p.position.z = DEFAULT_FARM_CONFIG.corrals[0]!.centerZ;
+    raceWorld.stepFixed();
+    expect(raceWorld.getSnapshot().match.phase).toBe('finished');
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/game-config" },
+    { "path": "../../packages/simulation" },
+    { "path": "../../packages/network" }
+  ],
+  "include": ["src/**/*.ts"]
+}

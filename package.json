@@ -1,0 +1,30 @@
+{
+  "name": "chicken-heist",
+  "version": "0.4.0",
+  "private": true,
+  "description": "¡Ladrones de Gallinas! (Chicken Heist!) - Videojuego multijugador 3D cartoon",
+  "type": "module",
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@chicken-heist/client",
+    "dev:lan": "npm run dev:lan --workspace=@chicken-heist/client",
+    "dev:server": "npm run start --workspace=@chicken-heist/server",
+    "start": "npm run start --workspace=@chicken-heist/server",
+    "build": "npm run typecheck && npm run build --workspace=@chicken-heist/client",
+    "preview": "npm run preview --workspace=@chicken-heist/client",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

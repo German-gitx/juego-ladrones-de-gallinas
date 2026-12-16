@@ -1,0 +1,16 @@
+{
+  "name": "@chicken-heist/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@chicken-heist/game-config": "0.1.0",
+    "@chicken-heist/network": "0.1.0",
+    "@chicken-heist/shared": "0.1.0",
+    "@chicken-heist/simulation": "0.1.0",
+    "socket.io": "^4.8.4"
+  }
+}

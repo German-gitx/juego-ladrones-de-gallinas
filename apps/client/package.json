@@ -1,0 +1,24 @@
+{
+  "name": "@chicken-heist/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "dev:lan": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173"
+  },
+  "dependencies": {
+    "@chicken-heist/game-config": "0.1.0",
+    "@chicken-heist/network": "0.1.0",
+    "@chicken-heist/shared": "0.1.0",
+    "@chicken-heist/simulation": "0.1.0",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "vite": "^6.2.0"
+  }
+}

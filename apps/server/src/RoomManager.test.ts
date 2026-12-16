@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { RoomManager } from './RoomManager.js';
+
+describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
+  it('crea sala privada con código de 6 caracteres, PIN opcional y anfitrión', () => {
+    const mgr = new RoomManager();
+    const res = mgr.createRoom('sock-1', {
+      name: 'PanchoHost',
+      characterId: 'pancho',
+      pin: '1234',
+      config: { maxPlayers: 6, mode: 'big-heist' },
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.code).toHaveLength(6);
+    expect(res.sessionToken).toBeTruthy();
+    expect(res.room?.hasPin).toBe(true);
+    expect(res.room?.hostSocketId).toBe('sock-1');
+    expect(res.room?.config.maxPlayers).toBe(6);
+    expect(res.room?.members).toHaveLength(1);
+    expect(res.room?.members[0]?.isHost).toBe(true);
+  });
+
+  it('valida PIN al unirse y permite espectadores sin consumir cupo de jugador', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('host', {
+      name: 'Host',
+      characterId: 'pancho',
+      pin: '9999',
+      config: { maxPlayers: 2 },
+    });
+    const code = created.code!;
+
+    const badPin = mgr.joinRoom('p2', {
+      code,
+      name: 'Lola',
+      characterId: 'lola',
+      pin: '0000',
+    });
+    expect(badPin.ok).toBe(false);
+
+    const joined = mgr.joinRoom('p2', {
+      code,
+      name: 'Lola',
+      characterId: 'lola',
+      pin: '9999',
+    });
+    expect(joined.ok).toBe(true);
+    expect(joined.room?.members).toHaveLength(2);
+
+    // Sala llena para jugadores (2/2), pero espectador entra sin problema
+    const thirdPlayer = mgr.joinRoom('p3', {
+      code,
+      name: 'Billy',
+      characterId: 'billy',
+      pin: '9999',
+    });
+    expect(thirdPlayer.ok).toBe(false);
+
+    const spec = mgr.joinRoom('spec-1', {
+      code,
+      name: 'Espectador',
+      characterId: 'kuro',
+      pin: '9999',
+      spectator: true,
+    });
+    expect(spec.ok).toBe(true);
+    expect(spec.room?.spectatorCount).toBe(1);
+    expect(spec.room?.members).toHaveLength(2);
+  });
+
+  it('valida permisos de anfitrión para configurar, expulsar e iniciar partida', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('host', { name: 'Host', characterId: 'pancho' });
+    const code = created.code!;
+    mgr.joinRoom('guest', { code, name: 'Guest', characterId: 'billy' });
+
+    expect(mgr.updateConfig('guest', { maxPlayers: 8 })).toBeNull();
+    expect(mgr.kickMember('guest', 'host')).toBeNull();
+    expect(mgr.startMatch('guest').ok).toBe(false);
+
+    const kicked = mgr.kickMember('host', 'guest');
+    expect(kicked?.kicked).toBe(true);
+    expect(mgr.getRoomByCode(code)?.members).toHaveLength(1);
+  });
+
+  it('soporta hasta 12 participantes, reconexión por token y transferencia de anfitrión', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('s1', {
+      name: 'P1',
+      characterId: 'pancho',
+      config: { maxPlayers: 12, fillWithBots: true },
+    });
+    const code = created.code!;
+    const p2 = mgr.joinRoom('s2', { code, name: 'P2', characterId: 'lola' });
+    expect(p2.ok).toBe(true);
+
+    const started = mgr.startMatch('s1');
+    expect(started.ok).toBe(true);
+    expect(started.managedRoom?.world?.getSnapshot().players).toHaveLength(12);
+
+    // Host se desconecta durante partida: transfiere host a s2 y conserva identidad para reconexión
+    const afterLeave = mgr.leaveRoom('s1', true);
+    expect(afterLeave?.hostSocketId).toBe('s2');
+
+    // Reconexión con sessionToken recupera el mismo playerId
+    const reconn = mgr.joinRoom('s1-new', {
+      code,
+      name: 'P1',
+      characterId: 'pancho',
+      sessionToken: created.sessionToken,
+    });
+    expect(reconn.ok).toBe(true);
+    expect(reconn.localPlayerId).toBe(created.localPlayerId);
+  });
+
+  it('aplica deduplicación de secuencia, rate-limit y simulación autoritativa 60 Hz', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('s1', { name: 'Pancho', characterId: 'pancho' });
+    const started = mgr.startMatch('s1');
+    const room = started.managedRoom!;
+
+    const baseInput = {
+      moveX: 1,
+      moveZ: 0,
+      jump: false,
+      sprint: true,
+      action: false,
+      ability: false,
+      push: false,
+      drop: false,
+      cameraYaw: 0,
+      clientTimeMs: 1000,
+    };
+
+    expect(mgr.handleInput('s1', { ...baseInput, sequence: 1 })).toBe(true);
+    // Paquete duplicado o fuera de orden rechazado
+    expect(mgr.handleInput('s1', { ...baseInput, sequence: 1 })).toBe(false);
+    expect(mgr.handleInput('s1', { ...baseInput, sequence: 0 })).toBe(false);
+
+    // Rate-limit: más de 75 paquetes por segundo rechazado
+    let rejected = false;
+    for (let seq = 2; seq <= 90; seq++) {
+      if (!mgr.handleInput('s1', { ...baseInput, sequence: seq })) {
+        rejected = true;
+        break;
+      }
+    }
+    expect(rejected).toBe(true);
+
+    const snap = mgr.stepRoom(room, 1 / 60);
+    expect(snap).not.toBeNull();
+    expect(snap?.players[0]?.id).toBe(created.localPlayerId);
+  });
+});

@@ -1,0 +1,55 @@
+# CHANGELOG
+
+## [0.4.0] - 2026-12-16
+### Multijugador Online Autoritativo y Salas Privadas (Etapa 5)
+- **Servidor autoritativo Socket.IO (`apps/server`):** `RoomManager.ts` + servidor HTTP/Socket.IO en puerto `3001` (`npm run dev:server`), ejecutando la simulación headless `SimulationWorld` a 60 Hz y transmitiendo snapshots autoritativos a 20 Hz.
+- **Salas privadas y permisos:** Códigos de 6 caracteres, PIN opcional, enlaces de invitación (`?room=CODE`), control de anfitrión (iniciar, expulsar, revancha), transferencia automática de anfitrión al desconectarse y soporte hasta **12 participantes** con relleno opcional de bots.
+- **Modo espectador y reconexión:** Espectadores con vista panorámica sin consumir cupos activos; reconexión mediante `sessionToken` en `sessionStorage` conservando identidad y puntuación; deduplicación por secuencia y anti-spam (75 paquetes/s).
+- **Interfaz online (`apps/client`):** `OnlineClient.ts` + `OnlineLobbyUI.ts`, botón **Multijugador online** habilitado en el Menú Principal, modal de creación/unión y Sala de Espera sincronizada.
+- **Pruebas:** Ampliadas a **22/22 pruebas unitarias** (`apps/server/src/RoomManager.test.ts` + `packages/simulation/src/SimulationWorld.test.ts`) y verificación end-to-end en navegador con 0 errores de consola.
+
+## [0.3.0] - 2026-12-16
+### Presentación, Menús, 6 Modalidades, Granja Congelada y Hasta 12 Participantes (Etapas 1–4 y 6–7)
+- **Presentación animada (Bloque A):** Secuencia animada (~9 s, omitible con clic/toque/Espacio/Enter) con sprites reales, estampida, logotipo *¡LADRONES DE GALLINAS! · ¡Atrapa, roba y corre!* y gallina dorada.
+- **Menú Principal y Partida Rápida (Bloques B y C):** Menú sobre *La Granja* animada en vivo, Partida Rápida en 1 clic, Cómo jugar, Configuración y Asistente de Configuración Progresiva con persistencia en `localStorage`.
+- **Soporte hasta 12 participantes (Bloque E):** `createScaledFarmMap()` escala dinámicamente el terreno, corrales (2–12, incluyendo impares) y gallinas (6–36), con HUD compacto Top-3 + jugador local y **Minimapa 2D en vivo**.
+- **6 Modalidades jugables (Bloque D):** *Todos contra todos*, *Guerra de granjas*, *El gran robo*, *La gallina de oro*, *Carrera de gallinas* y *La gallina explosiva*.
+- **Segundo escenario completo y clima (Bloque G):** **Granja Congelada** (nieve, río helado resbaladizo con baja fricción), más selector de hora del día (Día/Atardecer/Noche) y clima (Despejado/Lluvia/Nieve).
+- **Pruebas:** Ampliadas a **17/17 pruebas unitarias** cubriendo 2, 4, 7 y 12 participantes y todas las modalidades.
+
+## [0.2.0] - 2026-12-16
+### Primer Hito Jugable Integral (Fases 3, 4, 5, 6 inicial, 7 y Podio)
+- **IA completa de gallinas (Fase 3):** Percepción visual/auditiva, steering behaviors (`Flee`, `Separation`, `Cohesion`, `Wander`, `Hide`), 8 perfiles de personalidad, recuperación de atascos, 12 gallinas con reposición progresiva, Gallo Bravo territorial y Pollito seguidor.
+- **Ciclo completo de partida (Fase 4):** Cuenta regresiva de 5 s, temporizador de 3 minutos con avisos de 30 s y 10 s, captura/transporte/entrega en los 4 corrales sin duplicación y finalización idempotente.
+- **Enfrentamientos e Inestabilidad (Fase 5):** Empujones/Dash jugador-jugador con inestabilidad acumulativa (0–100%+, pérdida de gallinas, *tumble* e inmunidad post-caída) y 5 objetos interactivos (`banana`, `speedBoots`, `shield`, `magnet`, `egg`).
+- **4 Personajes con Habilidades (Fase 6):** Pancho (Doble Abrazo + carga doble), Lola (Lluvia de Maíz), Billy (Lazo Relámpago) y Kuro (Bomba de Humo / invisibilidad).
+- **3 Bots competitivos (Fase 7):** Lola, Billy y Kuro con Utility AI, navegación consciente del puente central, personalidades y 5 niveles de dificultad seleccionables.
+- **HUD de 4 Jugadores y Podio (Fase 15):** Marcador superior con Pancho, Lola, Billy, Kuro y reloj `03:00`, indicadores de habilidad/inestabilidad, podio de resultados con reconocimientos reales y botón **¡Revancha!**.
+- **Audio Web Audio API:** Música country multicapa de 64 pasos, cacareos, pisadas/salpicaduras, fanfarrias y controles de volumen independientes.
+
+## [0.1.5] - 2026-12-16
+### Rediseño artístico integral (Fase 2.5)
+- Nueva cámara **Isométrica Panorámica** ortográfica (45° rombo, 38° elevación) como vista predeterminada, conservando 3ra persona y panorámica.
+- Terreno orgánico con textura de detalle + vertex colors + flora instanciada (`InstancedMesh` para hierba 3D, flores, piedras de camino, hongos, juncos y cerca perimetral).
+- Río curvo con anchura variable, shader GLSL de agua turquesa con ondas, espuma en orillas y nenúfares con flores.
+- Puente de madera arqueado con tablones redondeados, barandillas curvas (`TubeGeometry`), cuerdas y clavos decorativos coincidiendo con el arco físico.
+- 4 gallineros rediseñados (Rojo, Azul, Amarillo, Morado) con tejas estilizadas, cama de paja, emblema 3D de gallina y banderines.
+- Rediseño del Granero Rojo (zócalo de piedra, crucetas en X, tejas, cúpula) y Molino (base de piedra, aspas de celosía).
+- Rediseño de cultivos (maíz con hojas curvas, calabazas lobuladas con tallo, zanahorias con penacho, tomates y lechugas) y árboles con copas orgánicas.
+- Rediseño cartoon de Pancho (sombrero `LatheGeometry`, bigote exuberante, sonrisa, ojos con brillo, anillo indicador en el suelo) y de las gallinas (cuerpo esculpido `LatheGeometry`, abanico de cola, dedos estilizados y gallina dorada).
+- Sistema VFX con Object Pooling (polvo al correr, salpicaduras, plumas, destellos dorados y mariposas).
+- Iluminación indirecta IBL (`RoomEnvironment`) + luz solar cálida + relleno suave.
+- HUD cartoon minimalista con retrato SVG original de Pancho, icono SVG de gallina, menú único de configuración y controles táctiles con iconos SVG.
+- Cargador `AssetLoader` (`GLTFLoader`) listo para modelos `.glb` externos.
+
+## [0.1.0] - 2026-12-16
+### Añadido (Fases 0, 1 y 2)
+- Estructura monorepo (`apps/client`, `apps/server`, `packages/shared`, `packages/game-config`, `packages/simulation`, `packages/network`, `assets`, `docs`).
+- Simulación headless determinista a 60 Hz con paso fijo, acumulador limitado e interpolación de estados.
+- Escenario 3D completo *La Granja* (terreno, caminos, río animado, puente transitable, granero rojo, molino giratorio, 4 corrales con colores/símbolos y gallineros, cultivos, fardos saltables, props y fondo montañoso).
+- Personaje jugable Pancho con animaciones procedurales, movimiento 360° relativo a cámara, salto con coyote time y jump buffer, y colisiones sólidas.
+- 4 gallinas ambientales provisionales con reacción de huida.
+- Cámara 3D elevada con seguimiento amortiguado, transparencia de oclusores y modo panorámico.
+- Controles de teclado/ratón, controles multitáctiles con joystick virtual y soporte Gamepad API.
+- HUD adaptable, panel de diagnóstico F3 con wireframe de colisiones y 5 perfiles de calidad gráfica.
+- Pruebas unitarias Vitest y documentación permanente del proyecto.

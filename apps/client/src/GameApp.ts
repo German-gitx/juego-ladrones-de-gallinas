@@ -1,0 +1,680 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { ItemKind, SimulationSnapshot, TimeOfDay, WeatherKind } from '@chicken-heist/shared';
+import type { GameStartedPacket } from '@chicken-heist/network';
+import {
+  DEFAULT_FARM_CONFIG,
+  createScaledFarmMap,
+  type FarmMapConfig,
+} from '@chicken-heist/game-config';
+import { createSimulationWorld, type SimulationWorld } from '@chicken-heist/simulation';
+import { buildFarmScene, type BuiltFarmScene } from './render/FarmSceneBuilder.js';
+import { createCharacterRig, type CharacterRig } from './render/CharacterRig.js';
+import { createChickenRig, type ChickenRig } from './render/ChickenModel.js';
+import { VfxSystem } from './render/VfxSystem.js';
+import { CameraController } from './render/CameraController.js';
+import { QualityManager } from './render/QualityManager.js';
+import { SoundManager } from './audio/SoundManager.js';
+import { InputManager } from './input/InputManager.js';
+import { UIManager } from './ui/UIManager.js';
+import { MenuFlowController, type MatchLaunchConfig } from './ui/MenuFlow.js';
+import { OnlineClient } from './network/OnlineClient.js';
+import { OnlineLobbyUI } from './ui/OnlineLobbyUI.js';
+
+const ITEM_COLORS: Record<ItemKind, number> = {
+  banana: 0xffe047,
+  speedBoots: 0x45d6ff,
+  shield: 0x5ce1e6,
+  magnet: 0xff5ca8,
+  egg: 0xfff8e7,
+};
+
+export class GameApp {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly envRT: THREE.WebGLRenderTarget;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly sunLight: THREE.DirectionalLight;
+
+  private activeMap: FarmMapConfig = DEFAULT_FARM_CONFIG;
+  private world: SimulationWorld;
+  private farm: BuiltFarmScene;
+  private weatherPoints: THREE.Points | null = null;
+  private weatherKind: WeatherKind = 'clear';
+
+  private readonly playerRigs = new Map<string, CharacterRig>();
+  private readonly chickenRigs = new Map<string, ChickenRig>();
+  private readonly itemMeshes = new Map<string, THREE.Mesh>();
+  private readonly vfx: VfxSystem;
+  private readonly cameraController: CameraController;
+  private readonly qualityManager: QualityManager;
+  private readonly soundManager: SoundManager;
+  private readonly inputManager: InputManager;
+  private readonly uiManager: UIManager;
+  private readonly menuFlow: MenuFlowController;
+  private readonly onlineClient: OnlineClient;
+  private readonly onlineLobbyUI: OnlineLobbyUI;
+
+  private inMenu = true;
+  private onlineActive = false;
+  private onlineIsSpectator = false;
+  private onlineLocalPlayerId: string | null = null;
+  private onlineSnapshot: SimulationSnapshot | null = null;
+  private onlineInputTimer = 0;
+  private lastLaunchConfig: MatchLaunchConfig | null = null;
+  private rafId: number | null = null;
+  private lastFrameTime = performance.now();
+  private smoothFps = 60;
+  private diagTimer = 0;
+  private prevGrounded = true;
+  private prevAirJumps = 1;
+  private lastSfxImpactTick = -1;
+  private lastSfxCaptureTick = -1;
+  private lastSfxDeliverTick = -1;
+  private lastMatchPhase = '';
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x88d4fb);
+    this.scene.fog = new THREE.Fog(0xb3e4ff, 95, 220);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.42;
+    pmrem.dispose();
+
+    this.hemiLight = new THREE.HemisphereLight(0xd9f3ff, 0x77bf54, 0.92);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff5dc, 1.45);
+    this.sunLight.position.set(42, 58, 30);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 165;
+    const shadowBound = 54;
+    this.sunLight.shadow.camera.left = -shadowBound;
+    this.sunLight.shadow.camera.right = shadowBound;
+    this.sunLight.shadow.camera.top = shadowBound;
+    this.sunLight.shadow.camera.bottom = -shadowBound;
+    this.sunLight.shadow.bias = -0.00045;
+    this.scene.add(this.sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0xbce8ff, 0.35);
+    fillLight.position.set(-36, 24, -28);
+    this.scene.add(fillLight);
+
+    // Escena inicial viva de fondo para el Menú Principal (4 bots paseando en La Granja)
+    this.world = createSimulationWorld(this.activeMap, {
+      seed: 202604,
+      enableBots: true,
+      allBots: true,
+      participantCount: 4,
+      countdownSec: 0,
+      matchDurationSec: 9999,
+    });
+
+    this.farm = buildFarmScene(this.activeMap);
+    this.scene.add(this.farm.group);
+
+    this.vfx = new VfxSystem();
+    this.scene.add(this.vfx.group);
+
+    this.syncEntityVisuals(this.world.getSnapshot());
+
+    this.cameraController = new CameraController(
+      window.innerWidth / Math.max(1, window.innerHeight)
+    );
+    this.cameraController.snapToTarget(this.world.getPrimaryPlayer().position);
+
+    this.qualityManager = new QualityManager(this.renderer, this.sunLight, this.scene);
+
+    this.soundManager = new SoundManager((subtitle) => {
+      if (!this.inMenu) this.uiManager?.showNarratorSubtitle(subtitle);
+    });
+
+    this.uiManager = new UIManager({
+      onToggleCameraMode: () => {
+        const nextMode = this.cameraController.toggleMode();
+        this.uiManager.updateCameraModeLabel(nextMode);
+      },
+      onRecenter: () => {
+        this.cameraController.recenter(this.world.getPrimaryPlayer().yaw);
+      },
+      onQualityChange: (preset) => {
+        this.qualityManager.setPreset(preset);
+      },
+      onBotDifficultyChange: (diff) => {
+        this.world.setBotDifficulty(diff);
+      },
+      onReset: () => {
+        this.resetScene();
+      },
+      onReturnToMenu: () => {
+        this.returnToMainMenu();
+      },
+      onDebugCollidersChange: (visible) => {
+        this.farm.setDebugCollidersVisible(visible);
+      },
+      onToggleMute: () => this.soundManager.toggleMute(),
+      onMusicVolumeChange: (v) => this.soundManager.setMusicVolume(v),
+      onSfxVolumeChange: (v) => this.soundManager.setSfxVolume(v),
+      onAmbientVolumeChange: (v) => this.soundManager.setAmbientVolume(v),
+      onNarratorChange: (enabled) => this.soundManager.setNarratorEnabled(enabled),
+    });
+    this.uiManager.updateCameraModeLabel(this.cameraController.getMode());
+
+    this.onlineClient = new OnlineClient({
+      onRoomState: (room) => {
+        if (!this.onlineActive) {
+          this.onlineLobbyUI.renderRoomState(room);
+        }
+        this.uiManager.setRematchVisible(!this.onlineActive || this.onlineClient.isHost());
+      },
+      onGameStarted: (payload) => this.startOnlineMatch(payload),
+      onSnapshot: (snapshot) => {
+        this.onlineSnapshot = snapshot;
+      },
+      onKicked: (reason) => {
+        this.onlineActive = false;
+        this.onlineSnapshot = null;
+        this.inMenu = true;
+        this.menuFlow.showMainMenu();
+        this.onlineLobbyUI.handleKicked(reason);
+      },
+    });
+    this.onlineLobbyUI = new OnlineLobbyUI(this.onlineClient);
+
+    this.menuFlow = new MenuFlowController(
+      (cfg) => this.launchConfiguredMatch(cfg),
+      () => this.uiManager.setPauseVisible(true),
+      (prefillCode) => {
+        const prefs = this.menuFlow.getPreferences();
+        this.onlineLobbyUI.open(prefs.playerName, prefs.playerCharacterId, prefillCode);
+      }
+    );
+
+    this.inputManager = new InputManager(this.canvas, {
+      onOrbit: (dyaw, dpitch) => this.cameraController.addOrbit(dyaw, dpitch),
+      onZoom: (delta) => this.cameraController.addZoom(delta),
+      onRecenter: () => this.cameraController.recenter(this.world.getPrimaryPlayer().yaw),
+      onToggleCameraMode: () => {
+        const nextMode = this.cameraController.toggleMode();
+        this.uiManager.updateCameraModeLabel(nextMode);
+      },
+      onToggleDiagnostics: () => this.uiManager.toggleDiagnostics(),
+      onTogglePause: () => {
+        if (!this.inMenu) this.uiManager.togglePause();
+      },
+    });
+
+    const touchEls = this.uiManager.getTouchElements();
+    this.inputManager.bindTouchControls(
+      touchEls.joystickBase,
+      touchEls.joystickKnob,
+      touchEls.buttons
+    );
+
+    window.addEventListener('resize', this.handleResize);
+    this.handleResize();
+
+    this.menuFlow.startInitialScreen();
+  }
+
+  private clearDynamicVisuals(): void {
+    for (const rig of this.playerRigs.values()) {
+      this.scene.remove(rig.root);
+      rig.dispose();
+    }
+    this.playerRigs.clear();
+
+    for (const rig of this.chickenRigs.values()) {
+      this.scene.remove(rig.root);
+      rig.dispose();
+    }
+    this.chickenRigs.clear();
+
+    for (const mesh of this.itemMeshes.values()) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    this.itemMeshes.clear();
+  }
+
+  private applyAtmosphere(timeOfDay: TimeOfDay, weather: WeatherKind, isFrozen: boolean): void {
+    if (timeOfDay === 'sunset') {
+      this.scene.background = new THREE.Color(0xffb570);
+      this.sunLight.color.setHex(0xffb86b);
+      this.sunLight.intensity = 1.35;
+      this.hemiLight.color.setHex(0xffd2a6);
+      this.hemiLight.intensity = 0.78;
+    } else if (timeOfDay === 'night') {
+      this.scene.background = new THREE.Color(0x1b294a);
+      this.sunLight.color.setHex(0x8fb5ff);
+      this.sunLight.intensity = 0.85;
+      this.hemiLight.color.setHex(0x4f6da8);
+      this.hemiLight.intensity = 0.65;
+    } else {
+      this.scene.background = new THREE.Color(isFrozen ? 0xb8e2ff : 0x88d4fb);
+      this.sunLight.color.setHex(isFrozen ? 0xf2f8ff : 0xfff5dc);
+      this.sunLight.intensity = 1.45;
+      this.hemiLight.color.setHex(0xd9f3ff);
+      this.hemiLight.intensity = 0.92;
+    }
+
+    // Partículas ligeras de clima (nieve o lluvia)
+    if (this.weatherPoints) {
+      this.scene.remove(this.weatherPoints);
+      this.weatherPoints.geometry.dispose();
+      (this.weatherPoints.material as THREE.Material).dispose();
+      this.weatherPoints = null;
+    }
+    this.weatherKind = weather;
+    if (weather === 'snow' || weather === 'rain') {
+      const count = weather === 'snow' ? 360 : 420;
+      const positions = new Float32Array(count * 3);
+      const span = this.activeMap.halfSize * 2.2;
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * span;
+        positions[i * 3 + 1] = Math.random() * 26;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * span;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: weather === 'snow' ? 0xffffff : 0xa3d8ff,
+        size: weather === 'snow' ? 0.55 : 0.32,
+        transparent: true,
+        opacity: weather === 'snow' ? 0.85 : 0.65,
+      });
+      this.weatherPoints = new THREE.Points(geo, mat);
+      this.scene.add(this.weatherPoints);
+    }
+  }
+
+  private launchConfiguredMatch(cfg: MatchLaunchConfig): void {
+    this.onlineActive = false;
+    this.onlineIsSpectator = false;
+    this.onlineLocalPlayerId = null;
+    this.onlineSnapshot = null;
+    this.inMenu = false;
+    this.lastLaunchConfig = cfg;
+    this.uiManager.hideResults();
+    this.uiManager.setRematchVisible(true);
+    this.uiManager.setPauseVisible(false);
+
+    const nextMap = createScaledFarmMap(
+      cfg.participantCount,
+      cfg.mode,
+      cfg.scenarioId,
+      cfg.teamCount,
+      Date.now() & 0xfffff
+    );
+
+    // Reconstruir escenario 3D si cambió de mapa o escala
+    this.clearDynamicVisuals();
+    this.scene.remove(this.farm.group);
+    this.farm.dispose();
+    this.activeMap = nextMap;
+    this.farm = buildFarmScene(this.activeMap);
+    this.scene.add(this.farm.group);
+
+    this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
+
+    this.world = createSimulationWorld(this.activeMap, {
+      seed: Date.now() & 0xfffff,
+      enableBots: true,
+      participantCount: cfg.participantCount,
+      botDifficulty: cfg.botDifficulty,
+      matchDurationSec: cfg.durationSec,
+      countdownSec: 5,
+      mode: cfg.mode,
+      scenarioId: cfg.scenarioId,
+      teamCount: cfg.teamCount,
+      targetScore: cfg.targetScore,
+      playerCharacterId: cfg.playerCharacterId,
+      playerName: cfg.playerName,
+    });
+
+    this.lastSfxImpactTick = -1;
+    this.lastSfxCaptureTick = -1;
+    this.lastSfxDeliverTick = -1;
+    this.lastMatchPhase = '';
+    this.syncEntityVisuals(this.world.getSnapshot());
+
+    // En escenarios grandes (5..12 jugadores) acercar ligeramente para mantener gran legibilidad
+    this.cameraController.setMode('isometric');
+    this.uiManager.updateCameraModeLabel('isometric');
+    if (cfg.participantCount > 4) {
+      this.cameraController.addZoom(-2.4);
+    }
+    this.cameraController.snapToTarget(this.world.getPrimaryPlayer().position);
+  }
+
+  private startOnlineMatch(payload: GameStartedPacket): void {
+    const cfg = payload.room.config;
+    const humanCount = payload.room.members.filter((m) => !m.isSpectator).length;
+    const participantCount = cfg.fillWithBots
+      ? cfg.maxPlayers
+      : Math.max(2, humanCount);
+
+    this.onlineActive = true;
+    this.onlineIsSpectator = payload.isSpectator;
+    this.onlineLocalPlayerId = payload.localPlayerId;
+    this.onlineSnapshot = null;
+    this.onlineInputTimer = 0;
+    this.inMenu = false;
+
+    this.onlineLobbyUI.close();
+    this.menuFlow.enterMatchHud();
+    this.uiManager.hideResults();
+    this.uiManager.setPauseVisible(false);
+    this.uiManager.setRematchVisible(this.onlineClient.isHost());
+    if (payload.isSpectator) {
+      this.uiManager.setTouchControlsVisible(false);
+    }
+
+    const nextMap = createScaledFarmMap(
+      participantCount,
+      cfg.mode,
+      cfg.scenarioId,
+      cfg.teamCount,
+      payload.mapSeed
+    );
+
+    this.clearDynamicVisuals();
+    this.scene.remove(this.farm.group);
+    this.farm.dispose();
+    this.activeMap = nextMap;
+    this.farm = buildFarmScene(this.activeMap);
+    this.scene.add(this.farm.group);
+
+    this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
+
+    this.lastSfxImpactTick = -1;
+    this.lastSfxCaptureTick = -1;
+    this.lastSfxDeliverTick = -1;
+    this.lastMatchPhase = '';
+
+    const mode = payload.isSpectator ? 'panoramic' : 'isometric';
+    this.cameraController.setMode(mode);
+    this.uiManager.updateCameraModeLabel(mode);
+    if (!payload.isSpectator && participantCount > 4) {
+      this.cameraController.addZoom(-2.4);
+    }
+    this.cameraController.snapToTarget({ x: 0, y: 0, z: 0 });
+  }
+
+  private returnToMainMenu(): void {
+    if (this.onlineActive) {
+      this.onlineClient.leaveRoom();
+      this.onlineActive = false;
+      this.onlineIsSpectator = false;
+      this.onlineLocalPlayerId = null;
+      this.onlineSnapshot = null;
+    }
+    this.inMenu = true;
+    this.inputManager.clearAllInputs();
+    this.menuFlow.showMainMenu();
+  }
+
+  private syncEntityVisuals(snap: SimulationSnapshot): void {
+
+    for (const p of snap.players) {
+      if (!this.playerRigs.has(p.id)) {
+        const rig = createCharacterRig(p, p.colorHex);
+        this.playerRigs.set(p.id, rig);
+        this.scene.add(rig.root);
+      }
+    }
+
+    const liveChickenIds = new Set<string>();
+    for (const c of snap.chickens) {
+      liveChickenIds.add(c.id);
+      if (!this.chickenRigs.has(c.id)) {
+        const rig = createChickenRig(c);
+        this.chickenRigs.set(c.id, rig);
+        this.scene.add(rig.root);
+      }
+    }
+    for (const [id, rig] of this.chickenRigs.entries()) {
+      if (!liveChickenIds.has(id)) {
+        this.scene.remove(rig.root);
+        rig.dispose();
+        this.chickenRigs.delete(id);
+      }
+    }
+
+    for (const item of snap.items) {
+      let mesh = this.itemMeshes.get(item.id);
+      if (!mesh) {
+        const geo = new THREE.OctahedronGeometry(0.68, 0);
+        const mat = new THREE.MeshToonMaterial({ color: ITEM_COLORS[item.kind] });
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        this.itemMeshes.set(item.id, mesh);
+        this.scene.add(mesh);
+      }
+      mesh.visible = item.active;
+      mesh.position.set(item.x, item.y + Math.sin(snap.elapsedTime * 4 + item.x) * 0.22, item.z);
+      mesh.rotation.y = snap.elapsedTime * 2.2;
+    }
+  }
+
+  public start(): void {
+    if (this.rafId !== null) return;
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  public resetScene(): void {
+    if (this.onlineActive) {
+      if (this.onlineClient.isHost()) {
+        void this.onlineClient.rematch();
+      }
+      return;
+    }
+    if (this.lastLaunchConfig) {
+      this.launchConfiguredMatch(this.lastLaunchConfig);
+      return;
+    }
+    this.world.reset();
+    this.inputManager.clearAllInputs();
+    this.syncEntityVisuals(this.world.getSnapshot());
+  }
+
+  private readonly handleResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.cameraController.onResize(w, h);
+  };
+
+  private readonly loop = (now: number): void => {
+    this.rafId = requestAnimationFrame(this.loop);
+
+    const frameTimeMs = Math.max(0.001, now - this.lastFrameTime);
+    const frameDt = Math.min(0.1, frameTimeMs / 1000);
+    this.lastFrameTime = now;
+
+    const instantFps = 1000 / frameTimeMs;
+    this.smoothFps = this.smoothFps * 0.92 + instantFps * 0.08;
+    this.qualityManager.recordFrameFps(this.smoothFps, frameDt);
+
+    let alpha = 1;
+    let snap: SimulationSnapshot;
+
+    if (this.onlineActive) {
+      if (!this.uiManager.isPaused() && !this.onlineIsSpectator) {
+        this.onlineInputTimer += frameDt;
+        if (this.onlineInputTimer >= 1 / 60) {
+          this.onlineInputTimer = 0;
+          const input = this.inputManager.sampleInput(this.cameraController.getYaw());
+          this.onlineClient.sendInput(input);
+        }
+      }
+      snap = this.onlineSnapshot ?? this.world.getSnapshot();
+    } else {
+      alpha = 0;
+      if (!this.uiManager.isPaused()) {
+        if (!this.inMenu) {
+          const input = this.inputManager.sampleInput(this.cameraController.getYaw());
+          const player = this.world.getPrimaryPlayer();
+          this.world.setPlayerInput(player.id, input);
+        }
+        alpha = this.world.advance(frameDt);
+      }
+      snap = this.world.getSnapshot();
+    }
+
+    this.syncEntityVisuals(snap);
+
+    const primary =
+      (this.onlineActive && this.onlineLocalPlayerId
+        ? snap.players.find((p) => p.id === this.onlineLocalPlayerId)
+        : undefined) ?? snap.players[0]!;
+    const primaryRig = this.playerRigs.get(primary.id)!;
+
+    this.cameraController.update(
+      primaryRig.root.position,
+      this.farm.occludableMeshes,
+      frameDt,
+      snap.elapsedTime
+    );
+
+    const activeCam = this.cameraController.getActiveCamera();
+    const camYaw = this.cameraController.getYaw();
+    const camQuat = activeCam.quaternion;
+
+    for (const p of snap.players) {
+      this.playerRigs.get(p.id)?.update(p, alpha, frameDt, snap.elapsedTime, camYaw, camQuat);
+    }
+    for (const c of snap.chickens) {
+      this.chickenRigs.get(c.id)?.update(c, alpha, frameDt, snap.elapsedTime, camYaw, camQuat);
+    }
+
+    this.farm.updateVisuals(
+      snap.elapsedTime,
+      snap.windmillAngle,
+      this.qualityManager.getSettings().enableSway
+    );
+
+    // Animar nieve o lluvia si está activa
+    if (this.weatherPoints) {
+      const posAttr = this.weatherPoints.geometry.attributes.position as THREE.BufferAttribute;
+      const fallSpeed = this.weatherKind === 'snow' ? 4.2 : 19.5;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) - fallSpeed * frameDt;
+        if (y < 0) y = 26;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    this.vfx.update(primary, snap.chickens, frameDt, snap.elapsedTime, () => {
+      if (!this.inMenu) this.cameraController.addShake(0.45);
+    });
+
+    if (!this.inMenu) {
+      if (snap.match.phase !== this.lastMatchPhase) {
+        this.lastMatchPhase = snap.match.phase;
+        if (snap.match.phase === 'active') {
+          this.uiManager.showNarratorSubtitle('¡Se armó el gallinero!');
+        } else if (snap.match.phase === 'final30') {
+          this.uiManager.showNarratorSubtitle('¡Últimos 30 segundos!');
+        } else if (snap.match.phase === 'final10') {
+          this.uiManager.showNarratorSubtitle('¡Últimos 10 segundos!');
+        }
+      }
+
+      if (this.prevGrounded && !primary.grounded && primary.velocity.y > 2) {
+        this.soundManager.playJump(false);
+      } else if (!primary.grounded && primary.airJumpsRemaining < this.prevAirJumps) {
+        this.soundManager.playJump(true);
+      } else if (!this.prevGrounded && primary.grounded) {
+        this.soundManager.playLand();
+      }
+      this.prevGrounded = primary.grounded;
+      this.prevAirJumps = primary.airJumpsRemaining;
+
+      const pSpeed = Math.hypot(primary.velocity.x, primary.velocity.z);
+      if (primary.grounded && pSpeed > 2.2) {
+        this.soundManager.playFootstep(primary.inWater && !this.activeMap.isFrozen);
+      }
+      if (primary.lastImpactTick >= 0 && primary.lastImpactTick !== this.lastSfxImpactTick) {
+        this.lastSfxImpactTick = primary.lastImpactTick;
+        this.soundManager.playDash();
+      }
+      if (primary.lastCaptureTick >= 0 && primary.lastCaptureTick !== this.lastSfxCaptureTick) {
+        this.lastSfxCaptureTick = primary.lastCaptureTick;
+        this.soundManager.playCapture();
+      }
+      if (primary.lastDeliverTick >= 0 && primary.lastDeliverTick !== this.lastSfxDeliverTick) {
+        this.lastSfxDeliverTick = primary.lastDeliverTick;
+        this.soundManager.playDeliver();
+      }
+      for (const c of snap.chickens) {
+        if (c.aiState === 'flee' || c.aiState === 'panic') {
+          this.soundManager.playCluck(false);
+          break;
+        }
+      }
+    }
+
+    const r0 = performance.now();
+    this.renderer.render(this.scene, activeCam);
+    const renderTimeMs = performance.now() - r0;
+
+    this.diagTimer += frameDt;
+    if (this.diagTimer >= 0.12 && !this.inMenu) {
+      this.diagTimer = 0;
+      this.uiManager.updateMatchHud(
+        snap.match,
+        snap.players,
+        this.activeMap,
+        snap.chickens,
+        this.onlineActive ? this.onlineLocalPlayerId : null,
+        this.onlineActive && this.onlineIsSpectator
+      );
+      this.uiManager.updateDiagnostics({
+        fps: this.smoothFps,
+        frameTimeMs,
+        renderTimeMs,
+        sim: snap.metrics,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        textures: this.renderer.info.memory.textures,
+        qualityPreset: this.qualityManager.getPreset(),
+        effectiveTier: this.qualityManager.getEffectiveTier(),
+      });
+    }
+  };
+
+  public dispose(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.inputManager.dispose();
+    this.onlineClient.dispose();
+    this.clearDynamicVisuals();
+    this.farm.dispose();
+    this.vfx.dispose();
+    this.soundManager.dispose();
+    this.envRT.dispose();
+    this.renderer.dispose();
+  }
+}
