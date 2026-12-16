@@ -13,22 +13,11 @@
       <canvas id="game-canvas" aria-label="Escenario 3D de ¡Ladrones de Gallinas!"></canvas>
 
       <!-- =================================================================
-           BLOQUE A: PRESENTACIÓN ANIMADA (~9s, omitible con clic/Espacio/Enter)
+           BLOQUE A: PRESENTACIÓN ANIMADA ESTILO CARICATURA (~8.6s, omitible)
            ================================================================= -->
       <section class="intro-overlay hidden" id="intro-overlay" aria-label="Presentación del juego">
-        <div class="intro-stage">
-          <img src="/sprites/chicken_white_peck.jpg" alt="" class="intro-actor intro-chicken-1" />
-          <img src="/sprites/pancho.jpg" alt="" class="intro-actor intro-pancho" />
-          <img src="/sprites/chicken_white_flap.jpg" alt="" class="intro-actor intro-stampede-a" />
-          <img src="/sprites/chicken_white_flap.jpg" alt="" class="intro-actor intro-stampede-b" />
-
-          <div class="intro-title-wrap">
-            <img src="/sprites/chicken_golden.jpg" alt="" class="intro-golden-top" />
-            <h1 class="game-logo">¡LADRONES DE GALLINAS!</h1>
-            <p class="game-subtitle">¡Atrapa, roba y corre!</p>
-          </div>
-          <span class="intro-skip-hint">Clic, toque o Espacio para omitir</span>
-        </div>
+        <canvas id="intro-canvas" class="intro-canvas"></canvas>
+        <span class="intro-skip-hint">Clic, toque o Espacio para omitir</span>
       </section>
 
       <!-- =================================================================

@@ -13,6 +13,7 @@ import {
   GAME_MODES,
   SCENARIOS,
 } from '@chicken-heist/game-config';
+import { IntroPlayer } from './IntroPlayer.js';
 
 export interface MatchLaunchConfig {
   mode: GameModeId;
@@ -71,10 +72,11 @@ export function savePreferences(prefs: SavedPreferences): void {
 
 export class MenuFlowController {
   private prefs: SavedPreferences = loadPreferences();
-  private introTimer: number | null = null;
   private introActive = false;
+  private readonly introPlayer: IntroPlayer;
 
   private readonly introOverlay = document.getElementById('intro-overlay')!;
+  private readonly introCanvas = document.getElementById('intro-canvas') as HTMLCanvasElement;
   private readonly mainMenu = document.getElementById('main-menu')!;
   private readonly wizardModal = document.getElementById('wizard-modal')!;
   private readonly tournamentModal = document.getElementById('tournament-modal')!;
@@ -110,6 +112,9 @@ export class MenuFlowController {
       playerName: string;
     }) => void
   ) {
+    this.introPlayer = new IntroPlayer(this.introCanvas, () => {
+      this.showMainMenu();
+    });
     this.buildSelectorCards();
     this.syncWizardFromPrefs();
     this.bindEvents();
@@ -156,26 +161,12 @@ export class MenuFlowController {
     this.introActive = true;
     this.mainMenu.classList.add('hidden');
     this.introOverlay.classList.remove('hidden');
-
-    // Re-disparar animaciones CSS limpiamente
-    const stage = this.introOverlay.querySelector('.intro-stage');
-    if (stage) {
-      stage.classList.remove('is-playing');
-      void (stage as HTMLElement).offsetWidth;
-      stage.classList.add('is-playing');
-    }
-
-    this.introTimer = window.setTimeout(() => {
-      this.showMainMenu();
-    }, 9000);
+    this.introPlayer.start();
   }
 
   private stopIntro(): void {
     this.introActive = false;
-    if (this.introTimer !== null) {
-      window.clearTimeout(this.introTimer);
-      this.introTimer = null;
-    }
+    this.introPlayer.stop();
     this.introOverlay.classList.add('hidden');
   }
 

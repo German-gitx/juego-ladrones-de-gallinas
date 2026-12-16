@@ -1119,6 +1119,14 @@ body,
   background: rgba(0, 0, 0, 0.25);
 }
 
+.intro-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 @media (max-width: 680px) {
   .online-profile-row,
   .online-split-grid {
