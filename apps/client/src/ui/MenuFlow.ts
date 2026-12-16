@@ -81,6 +81,7 @@ export class MenuFlowController {
   private readonly wizardModal = document.getElementById('wizard-modal')!;
   private readonly tournamentModal = document.getElementById('tournament-modal')!;
   private readonly howtoModal = document.getElementById('howto-modal')!;
+  private readonly creditsModal = document.getElementById('credits-modal')!;
   private readonly hudRoot = document.getElementById('hud-root')!;
 
   private readonly modeCards = document.getElementById('wizard-modes')!;
@@ -110,7 +111,8 @@ export class MenuFlowController {
       botDifficulty: BotDifficulty;
       playerCharacterId: CharacterId;
       playerName: string;
-    }) => void
+    }) => void,
+    private readonly onPreviewScenarioMusic?: (scenarioId: ScenarioId) => void
   ) {
     this.introPlayer = new IntroPlayer(this.introCanvas, () => {
       this.showMainMenu();
@@ -154,6 +156,7 @@ export class MenuFlowController {
     this.wizardModal.classList.add('hidden');
     this.tournamentModal.classList.add('hidden');
     this.howtoModal.classList.add('hidden');
+    this.creditsModal.classList.add('hidden');
     this.mainMenu.classList.remove('hidden');
   }
 
@@ -181,10 +184,14 @@ export class MenuFlowController {
 
     this.scenarioCards.innerHTML = SCENARIOS.map(
       (s) => `
-      <button type="button" class="choice-card" data-scenario="${s.id}">
+      <div class="choice-card" data-scenario="${s.id}" role="button" tabindex="0">
         <strong>${s.name}</strong>
         <span>${s.specialMechanic}</span>
-      </button>`
+        <small style="opacity:0.8">${s.musicStyle}</small>
+        <button type="button" class="cartoon-btn" data-preview-music="${s.id}" style="margin-top:4px;padding:3px 8px;font-size:11px;">
+          Escuchar música
+        </button>
+      </div>`
     ).join('');
 
     this.charCards.innerHTML = ALL_PLAYABLE_CHARACTER_IDS
@@ -326,6 +333,14 @@ export class MenuFlowController {
       this.howtoModal.classList.add('hidden');
     });
 
+    document.getElementById('menu-btn-credits')?.addEventListener('click', () => {
+      this.creditsModal.classList.remove('hidden');
+    });
+
+    document.getElementById('credits-btn-close')?.addEventListener('click', () => {
+      this.creditsModal.classList.add('hidden');
+    });
+
     // Eventos del Asistente de Configuración Progresiva
     this.modeCards.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('[data-mode]');
@@ -336,10 +351,20 @@ export class MenuFlowController {
     });
 
     this.scenarioCards.addEventListener('click', (e) => {
+      const previewBtn = (e.target as HTMLElement).closest('[data-preview-music]');
+      if (previewBtn) {
+        e.stopPropagation();
+        const sid = previewBtn.getAttribute('data-preview-music') as ScenarioId;
+        this.onPreviewScenarioMusic?.(sid);
+        return;
+      }
       const btn = (e.target as HTMLElement).closest('[data-scenario]');
       if (!btn) return;
       this.prefs.scenarioId = btn.getAttribute('data-scenario') as ScenarioId;
-      this.prefs.weather = this.prefs.scenarioId === 'granja-congelada' ? 'snow' : 'clear';
+      this.prefs.weather =
+        this.prefs.scenarioId === 'granja-congelada' || this.prefs.scenarioId === 'navidad-granja'
+          ? 'snow'
+          : 'clear';
       savePreferences(this.prefs);
       this.syncWizardFromPrefs();
     });

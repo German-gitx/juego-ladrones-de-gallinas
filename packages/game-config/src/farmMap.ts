@@ -1,4 +1,5 @@
 import { createSeededRng } from '@chicken-heist/shared';
+import { getScenarioDefinition } from './modes.js';
 import type {
   BoxCollider,
   BridgeConfig,
@@ -501,20 +502,21 @@ export function createScaledFarmMap(
   teamCount = 2,
   seed = 202604
 ): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition(scenarioId);
   const count = Math.max(2, Math.min(12, Math.round(participantCount)));
-  const isFrozen = scenarioId === 'granja-congelada';
+  const isFrozen = scenarioDef.isIce;
 
-  // Caso clásico de 4 o menos participantes en La Granja o Granja Congelada
+  // Caso clásico de 4 o menos participantes
   if (count <= 4 && mode !== 'team-war' && mode !== 'defend-farm') {
     const corrals = CORRALS.slice(0, count);
     const chickenTarget = count <= 2 ? 6 : 12;
     const chickens = DEFAULT_FARM_CONFIG.ambientChickens.slice(0, chickenTarget);
-    const river = isFrozen ? { ...RIVER, speedMultiplier: 1.18 } : RIVER;
+    const river = { ...RIVER, speedMultiplier: scenarioDef.riverSpeedMult };
     return {
       ...DEFAULT_FARM_CONFIG,
       id: `${scenarioId}-${count}p`,
       scenarioId,
-      name: isFrozen ? 'Granja Congelada' : 'La Granja',
+      name: scenarioDef.name,
       isFrozen,
       river,
       corrals,
@@ -683,12 +685,12 @@ export function createScaledFarmMap(
     },
   ];
 
-  const river = isFrozen ? { ...RIVER, speedMultiplier: 1.18 } : RIVER;
+  const river = { ...RIVER, speedMultiplier: scenarioDef.riverSpeedMult };
 
   return {
     id: `${scenarioId}-${count}p`,
     scenarioId,
-    name: isFrozen ? 'Granja Congelada' : 'La Granja',
+    name: scenarioDef.name,
     halfSize,
     isFrozen,
     river,

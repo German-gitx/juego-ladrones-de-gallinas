@@ -17,6 +17,8 @@ export interface NetworkInputPacket extends PlayerInput {
   readonly clientTimeMs: number;
 }
 
+export type DuplicateCharacterRule = 'allowed' | 'unique-per-team' | 'unique-per-match';
+
 export interface RoomConfig {
   mode: GameModeId;
   scenarioId: ScenarioId;
@@ -28,6 +30,7 @@ export interface RoomConfig {
   timeOfDay: TimeOfDay;
   weather: WeatherKind;
   eventProfile?: EventProfile;
+  duplicateRule?: DuplicateCharacterRule;
   fillWithBots: boolean;
 }
 
@@ -36,6 +39,8 @@ export interface RoomMemberInfo {
   readonly playerId: string;
   name: string;
   characterId: CharacterId;
+  accentColor?: string;
+  teamId?: number;
   isHost: boolean;
   isSpectator: boolean;
   ready: boolean;
@@ -55,6 +60,7 @@ export interface RoomStatePacket {
 export interface CreateRoomPayload {
   readonly name: string;
   readonly characterId: CharacterId;
+  readonly accentColor?: string;
   readonly pin?: string;
   readonly hostToken?: string;
   readonly config?: Partial<RoomConfig>;
@@ -64,6 +70,8 @@ export interface JoinRoomPayload {
   readonly code: string;
   readonly name: string;
   readonly characterId: CharacterId;
+  readonly accentColor?: string;
+  readonly teamId?: number;
   readonly pin?: string;
   readonly spectator?: boolean;
   readonly sessionToken?: string;
@@ -95,11 +103,16 @@ export interface ClientToServerEvents {
     cb: (res: RoomActionResult) => void
   ) => void;
   'room:leave': () => void;
-  'room:updateMember': (payload: {
-    name?: string;
-    characterId?: CharacterId;
-    ready?: boolean;
-  }) => void;
+  'room:updateMember': (
+    payload: {
+      name?: string;
+      characterId?: CharacterId;
+      accentColor?: string;
+      teamId?: number;
+      ready?: boolean;
+    },
+    cb?: (res: RoomActionResult) => void
+  ) => void;
   'room:updateConfig': (payload: Partial<RoomConfig>) => void;
   'room:kick': (targetSocketId: string) => void;
   'room:start': (cb?: (res: RoomActionResult) => void) => void;

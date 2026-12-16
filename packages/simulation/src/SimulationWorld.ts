@@ -31,6 +31,7 @@ import {
   CHICKEN_TYPE_CONFIGS,
   SIMULATION_CONFIG,
   getGameModeDefinition,
+  getScenarioDefinition,
   type FarmMapConfig,
 } from '@chicken-heist/game-config';
 import { resolveBodyCollisions } from './physics.js';
@@ -190,6 +191,18 @@ const BOT_CHARACTER_ROTATION: readonly CharacterId[] = [
   'clodomiro',
   'cacareo',
   'paca',
+  'ramon',
+  'tocino',
+  'coco',
+  'rufino',
+  'plumon',
+  'jacinto',
+  'capitan',
+  'ramiro',
+  'chispitas',
+  'frijolito',
+  'pepe',
+  'margarita',
   'pancho',
 ];
 const BOT_PERSONALITY_ROTATION: readonly BotPersonality[] = [
@@ -842,6 +855,118 @@ export function createSimulationWorld(
       // Escudo de Mandil: protege carga contra robos y reduce empujones recibidos
       player.shieldTimer = Math.max(player.shieldTimer, 5.5);
       player.instability = Math.max(0, player.instability - 35);
+    } else if (player.characterId === 'ramon') {
+      // Salto Conejo: otorga salto doble extra + impulso vertical ágil
+      player.airJumpsRemaining = 2;
+      player.velocity.y = 14.5;
+      player.grounded = false;
+      player.speedBoostTimer = Math.max(player.speedBoostTimer, 2.2);
+    } else if (player.characterId === 'tocino') {
+      // Embestida Porcina: carga hacia adelante que golpea rivales
+      const dx = Math.sin(player.yaw);
+      const dz = Math.cos(player.yaw);
+      player.velocity.x = dx * 21;
+      player.velocity.z = dz * 21;
+      player.dashTimer = 0.28;
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const other of players) {
+        if (other.id === player.id || (usesTeams && other.teamId === player.teamId)) continue;
+        if (dist2D(player.position.x, player.position.z, other.position.x, other.position.z) < 5.2) {
+          applyImpactToPlayer(other, dx, dz, 36, 12.5, player);
+          player.stats.pushes += 1;
+        }
+      }
+    } else if (player.characterId === 'coco') {
+      // Trampa de Banana: hace resbalar al rival cercano detrás o alrededor
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const other of players) {
+        if (other.id === player.id || (usesTeams && other.teamId === player.teamId)) continue;
+        if (dist2D(player.position.x, player.position.z, other.position.x, other.position.z) < 7.0) {
+          applyImpactToPlayer(other, -Math.sin(other.yaw), -Math.cos(other.yaw), 30, 10.0, player);
+          break;
+        }
+      }
+    } else if (player.characterId === 'rufino') {
+      // Olfato de Zorro: detecta y atrae gallinas cercanas con velocidad extra
+      player.magnetTimer = Math.max(player.magnetTimer, 4.5);
+      player.speedBoostTimer = Math.max(player.speedBoostTimer, 3.8);
+    } else if (player.characterId === 'plumon') {
+      // Calma Nocturna: recupera estabilidad al instante + breve invisibilidad
+      player.instability = Math.max(0, player.instability - 50);
+      player.invisibleTimer = Math.max(player.invisibleTimer, 2.8);
+    } else if (player.characterId === 'jacinto') {
+      // Piel de Acero: resistencia temporal a empujones
+      player.shieldTimer = Math.max(player.shieldTimer, 6.0);
+    } else if (player.characterId === 'capitan') {
+      // Turbo Heroico: ráfaga de velocidad sostenida
+      player.speedBoostTimer = Math.max(player.speedBoostTimer, 5.2);
+    } else if (player.characterId === 'ramiro' || player.characterId === 'pepe') {
+      // Lengüetazo (Ramiro) / Rescate Rápido (Mapache Pepe): captura gallina libre a distancia
+      if (player.carriedChickens < player.maxCarry) {
+        let best: ChickenState | null = null;
+        let bestD = 9.0;
+        for (const c of chickens) {
+          if (c.carrierId !== null || c.corralId !== null) continue;
+          if (player.characterId === 'ramiro' && c.pickupCooldown > 0) continue;
+          const d = dist2D(player.position.x, player.position.z, c.position.x, c.position.z);
+          if (d < bestD) {
+            bestD = d;
+            best = c;
+          }
+        }
+        if (best) {
+          player.lassoTimer = 0.28;
+          player.lassoTargetX = best.position.x;
+          player.lassoTargetZ = best.position.z;
+          best.carrierId = player.id;
+          best.aiState = 'carried';
+          best.pickupCooldown = 0;
+          player.carriedChickens += 1;
+          player.stats.captures += 1;
+          player.lastCaptureTick = tick;
+        }
+      }
+    } else if (player.characterId === 'chispitas') {
+      // Nube de Confeti: distrae gallinas y frena brevemente rivales cercanos
+      player.lureTimer = 4.5;
+      player.lureX = player.position.x;
+      player.lureZ = player.position.z;
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const other of players) {
+        if (other.id === player.id || (usesTeams && other.teamId === player.teamId)) continue;
+        if (dist2D(player.position.x, player.position.z, other.position.x, other.position.z) < 8.5) {
+          other.slowTimer = Math.max(other.slowTimer, 3.8);
+        }
+      }
+    } else if (player.characterId === 'frijolito') {
+      // Pista de Hielo: desliza y ralentiza a rivales cercanos
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const other of players) {
+        if (other.id === player.id || (usesTeams && other.teamId === player.teamId)) continue;
+        const dx = other.position.x - player.position.x;
+        const dz = other.position.z - player.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 8.0) {
+          other.slowTimer = Math.max(other.slowTimer, 4.2);
+          other.velocity.x += (dx / Math.max(0.1, d)) * 10;
+          other.velocity.z += (dz / Math.max(0.1, d)) * 10;
+        }
+      }
+    } else if (player.characterId === 'margarita') {
+      // Onda Muuu: salto + onda de empuje radial alrededor
+      player.velocity.y = 11.5;
+      player.grounded = false;
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const other of players) {
+        if (other.id === player.id || (usesTeams && other.teamId === player.teamId)) continue;
+        const dx = other.position.x - player.position.x;
+        const dz = other.position.z - player.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 7.8) {
+          applyImpactToPlayer(other, dx / Math.max(0.1, d), dz / Math.max(0.1, d), 34, 12.0, player);
+          player.stats.pushes += 1;
+        }
+      }
     }
   }
 
@@ -1457,24 +1582,33 @@ export function createSimulationWorld(
       player.velocity.z *= Math.max(0, 1 - 3.5 * dt);
     }
 
+    const scenDef = getScenarioDefinition(match.scenarioId);
     let didDoubleJump = false;
     if (canControl && player.jumpBufferTimer > 0) {
       if (player.coyoteTimer > 0) {
-        player.velocity.y = cfg.jumpSpeed * (player.inWater && !map.isFrozen ? 0.88 : 1.0);
+        player.velocity.y =
+          cfg.jumpSpeed *
+          scenDef.jumpBoostMult *
+          (player.inWater && !map.isFrozen ? 0.88 : 1.0);
         player.grounded = false;
         player.coyoteTimer = 0;
         player.jumpBufferTimer = 0;
       } else if (player.airJumpsRemaining > 0) {
-        player.velocity.y = cfg.jumpSpeed * 0.94;
+        player.velocity.y = cfg.jumpSpeed * scenDef.jumpBoostMult * 0.94;
         player.airJumpsRemaining -= 1;
         player.jumpBufferTimer = 0;
         didDoubleJump = true;
       }
     }
 
+    if (scenDef.windForceX !== 0 && !player.grounded) {
+      player.velocity.x += scenDef.windForceX * dt;
+    }
+
     const eventGravityMult = match.activeEvent?.id === 'low-gravity' ? 0.45 : 1.0;
     const fallGravityMult = player.velocity.y < 0 ? 1.58 : 1.0;
-    player.velocity.y -= SIMULATION_CONFIG.gravity * fallGravityMult * eventGravityMult * dt;
+    player.velocity.y -=
+      SIMULATION_CONFIG.gravity * fallGravityMult * eventGravityMult * scenDef.gravityMult * dt;
 
     player.position.x += player.velocity.x * dt;
     player.position.y += player.velocity.y * dt;
@@ -1588,6 +1722,9 @@ export function createSimulationWorld(
         player.carriedChickens += 1;
         player.stats.captures += 1;
         player.lastCaptureTick = tick;
+        if (player.characterId === 'plumon') {
+          player.instability = Math.max(0, player.instability - 20);
+        }
       }
     }
 

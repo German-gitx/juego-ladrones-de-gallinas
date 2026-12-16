@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FARM_CONFIG, createScaledFarmMap } from '@chicken-heist/game-config';
+import {
+  ALL_PLAYABLE_CHARACTER_IDS,
+  DEFAULT_FARM_CONFIG,
+  SCENARIOS,
+  createScaledFarmMap,
+} from '@chicken-heist/game-config';
 import { createEmptyInput, createSimulationWorld } from './SimulationWorld.js';
 
 describe('SimulationWorld (headless 60Hz)', () => {
@@ -560,5 +565,43 @@ describe('SimulationWorld (headless 60Hz)', () => {
     expect(fox.state).toBe('flee');
     expect(world.getSnapshot().match.foxesRepelled).toBeGreaterThanOrEqual(1);
     expect(p.score).toBeGreaterThanOrEqual(2);
+  });
+
+  it('valida los 24 personajes jugables y sus habilidades sin errores', () => {
+    expect(ALL_PLAYABLE_CHARACTER_IDS).toHaveLength(24);
+    for (const cid of ALL_PLAYABLE_CHARACTER_IDS) {
+      const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+        enableBots: true,
+        participantCount: 2,
+        countdownSec: 0,
+        playerCharacterId: cid,
+        eventProfile: 'off',
+      });
+      const p = world.getPrimaryPlayer();
+      expect(p.characterId).toBe(cid);
+      world.setPlayerInput(p.id, { ...createEmptyInput(), ability: true });
+      world.stepFixed();
+      expect(p.stats.abilitiesUsed).toBe(1);
+    }
+  });
+
+  it('valida los 16 escenarios con sus mecánicas físicas propias', () => {
+    expect(SCENARIOS).toHaveLength(16);
+    for (const scen of SCENARIOS) {
+      const map = createScaledFarmMap(4, 'free-for-all', scen.id);
+      const world = createSimulationWorld(map, {
+        enableBots: true,
+        participantCount: 4,
+        countdownSec: 0,
+        matchDurationSec: 30,
+        scenarioId: scen.id,
+        eventProfile: 'off',
+      });
+      for (let i = 0; i < 15; i++) {
+        world.stepFixed();
+      }
+      expect(world.getSnapshot().match.scenarioId).toBe(scen.id);
+      expect(world.getSnapshot().players).toHaveLength(4);
+    }
   });
 });

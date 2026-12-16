@@ -5,6 +5,7 @@ import type { GameStartedPacket } from '@chicken-heist/network';
 import {
   DEFAULT_FARM_CONFIG,
   createScaledFarmMap,
+  getScenarioDefinition,
   type FarmMapConfig,
 } from '@chicken-heist/game-config';
 import { createSimulationWorld, type SimulationWorld } from '@chicken-heist/simulation';
@@ -226,7 +227,8 @@ export class GameApp {
       (tCfg) => {
         const firstRound = this.tournament.startTournament(tCfg);
         this.launchConfiguredMatch(firstRound);
-      }
+      },
+      (scenarioId) => this.soundManager.previewScenarioTrack(scenarioId)
     );
 
     this.inputManager = new InputManager(this.canvas, {
@@ -249,6 +251,34 @@ export class GameApp {
       touchEls.joystickKnob,
       touchEls.buttons
     );
+
+    // Sincronizar preferencias táctiles (Modalidad A/B/C, zurdos, carrera automática)
+    const touchLayerEl = document.getElementById('touch-layer');
+    const selTouchMode = document.getElementById('select-touch-mode') as HTMLSelectElement | null;
+    const chkTouchLeft = document.getElementById('chk-touch-left') as HTMLInputElement | null;
+    const chkAutoSprint = document.getElementById('chk-touch-autosprint') as HTMLInputElement | null;
+    const initialTouch = this.inputManager.getTouchPrefs();
+    if (selTouchMode) selTouchMode.value = initialTouch.mode;
+    if (chkTouchLeft) chkTouchLeft.checked = initialTouch.leftHanded;
+    if (chkAutoSprint) chkAutoSprint.checked = initialTouch.autoSprint;
+    touchLayerEl?.classList.toggle('is-left-handed', initialTouch.leftHanded);
+    if (navigator.maxTouchPoints > 0) {
+      this.uiManager.setTouchControlsVisible(true);
+    }
+
+    const applyTouchPrefs = (): void => {
+      const next = {
+        ...this.inputManager.getTouchPrefs(),
+        mode: (selTouchMode?.value as 'fixed' | 'floating' | 'slide') ?? 'fixed',
+        leftHanded: Boolean(chkTouchLeft?.checked),
+        autoSprint: Boolean(chkAutoSprint?.checked),
+      };
+      this.inputManager.setTouchPrefs(next);
+      touchLayerEl?.classList.toggle('is-left-handed', next.leftHanded);
+    };
+    selTouchMode?.addEventListener('change', applyTouchPrefs);
+    chkTouchLeft?.addEventListener('change', applyTouchPrefs);
+    chkAutoSprint?.addEventListener('change', applyTouchPrefs);
 
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
@@ -344,7 +374,8 @@ export class GameApp {
       this.hemiLight.color.setHex(0x4f6da8);
       this.hemiLight.intensity = 0.65;
     } else {
-      this.scene.background = new THREE.Color(isFrozen ? 0xb8e2ff : 0x88d4fb);
+      const scenTheme = getScenarioDefinition(this.activeMap.scenarioId);
+      this.scene.background = new THREE.Color(scenTheme.skyHex);
       this.sunLight.color.setHex(isFrozen ? 0xf2f8ff : 0xfff5dc);
       this.sunLight.intensity = 1.45;
       this.hemiLight.color.setHex(0xd9f3ff);
@@ -421,6 +452,8 @@ export class GameApp {
     this.scene.add(this.farm.group);
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
+    this.soundManager.setUrgentTempo(false);
+    this.soundManager.setScenarioTrack(cfg.scenarioId);
 
     this.world = createSimulationWorld(this.activeMap, {
       seed: Date.now() & 0xfffff,
@@ -492,6 +525,8 @@ export class GameApp {
     this.scene.add(this.farm.group);
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
+    this.soundManager.setUrgentTempo(false);
+    this.soundManager.setScenarioTrack(cfg.scenarioId);
 
     this.lastSfxImpactTick = -1;
     this.lastSfxCaptureTick = -1;
@@ -517,6 +552,8 @@ export class GameApp {
       this.onlineSnapshot = null;
     }
     this.inMenu = true;
+    this.soundManager.setUrgentTempo(false);
+    this.soundManager.setScenarioTrack('la-granja');
     this.inputManager.clearAllInputs();
     if (this.onlineLobbyUI.isGuestInviteOnly()) {
       const roomParam = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
@@ -746,8 +783,10 @@ export class GameApp {
         if (snap.match.phase === 'active') {
           this.uiManager.showNarratorSubtitle('¡Se armó el gallinero!');
         } else if (snap.match.phase === 'final30') {
+          this.soundManager.setUrgentTempo(true);
           this.uiManager.showNarratorSubtitle('¡Últimos 30 segundos!');
         } else if (snap.match.phase === 'final10') {
+          this.soundManager.setUrgentTempo(true);
           this.uiManager.showNarratorSubtitle('¡Últimos 10 segundos!');
         }
       }

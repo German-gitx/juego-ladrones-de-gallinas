@@ -1,3 +1,6 @@
+import type { ScenarioId } from '@chicken-heist/shared';
+import { SCENARIO_MUSIC_TRACKS } from './ScenarioTracks.js';
+
 export interface AudioSettings {
   muted: boolean;
   musicVolume: number;
@@ -43,6 +46,8 @@ export class SoundManager {
   private settings: AudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
   private musicTimerId: number | null = null;
   private musicStep = 0;
+  private currentScenario: ScenarioId = 'la-granja';
+  private urgentTempo = false;
   private unlocked = false;
 
   private lastCluckTime = 0;
@@ -73,6 +78,52 @@ export class SoundManager {
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
     window.addEventListener('touchstart', unlock, { passive: true });
+
+    // Gestión móvil: suspender/reanudar AudioContext al cambiar de app o bloquear pantalla
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden && this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      } else if (!document.hidden && !this.settings.muted && this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+    });
+  }
+
+  public setScenarioTrack(scenarioId: ScenarioId): void {
+    if (this.currentScenario === scenarioId && this.musicTimerId !== null) return;
+    this.currentScenario = scenarioId;
+    this.musicStep = 0;
+    if (this.unlocked) {
+      this.restartMusicLoop();
+    }
+  }
+
+  public previewScenarioTrack(scenarioId: ScenarioId): void {
+    this.ensureContext();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    this.unlocked = true;
+    this.currentScenario = scenarioId;
+    this.musicStep = 0;
+    this.restartMusicLoop();
+  }
+
+  public setUrgentTempo(urgent: boolean): void {
+    if (this.urgentTempo === urgent) return;
+    this.urgentTempo = urgent;
+    if (this.unlocked) {
+      this.restartMusicLoop();
+    }
+  }
+
+  private restartMusicLoop(): void {
+    if (this.musicTimerId !== null) {
+      window.clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+    this.startMusicLoop();
   }
 
   private ensureContext(): AudioContext | null {
@@ -208,7 +259,11 @@ export class SoundManager {
       146.83, 174.61, 196.0,  123.47, 130.81, 196.0,  130.81, 98.0,
     ];
 
-    const stepMs = 148; // Groove animado (~101 BPM con subdivisión ágil)
+    const track = SCENARIO_MUSIC_TRACKS[this.currentScenario] ?? SCENARIO_MUSIC_TRACKS['la-granja'];
+    const useOriginalCountry = this.currentScenario === 'la-granja';
+    const stepMs = Math.round(
+      (useOriginalCountry ? 148 : track.stepMs) * (this.urgentTempo ? 0.86 : 1.0)
+    );
     this.musicTimerId = window.setInterval(() => {
       if (!this.ctx || !this.musicGain || this.settings.muted || this.ctx.state !== 'running') {
         return;
@@ -217,8 +272,15 @@ export class SoundManager {
 
       const now = this.ctx.currentTime;
       const step = this.musicStep % 64;
-      const chord = chordProg[Math.floor(step / 8) % chordProg.length]!;
-      const note = leadMelody[step];
+      const chord = useOriginalCountry
+        ? chordProg[Math.floor(step / 8) % chordProg.length]!
+        : track.chords[Math.floor(step / 16) % track.chords.length]!;
+      const note = useOriginalCountry
+        ? leadMelody[step]
+        : (step < 32 ? track.melodyA : track.melodyB)[step % 16];
+      const activeBassArr = useOriginalCountry ? walkingBass : track.bass;
+      const activeBassWave: OscillatorType = useOriginalCountry ? 'triangle' : track.bassWave;
+      const activeLeadWave: OscillatorType = useOriginalCountry ? 'triangle' : track.leadWave;
 
       // 1. Batería cartoon: Bombo en tiempos 0, 4, 8, 12 (cada 4 pasos)
       if (step % 4 === 0) {
@@ -269,11 +331,11 @@ export class SoundManager {
 
       // 3. Bajo caminante cálido cada 2 pasos
       if (step % 2 === 0) {
-        const bassFreq = walkingBass[Math.floor(step / 2) % walkingBass.length]!;
+        const bassFreq = activeBassArr[Math.floor(step / 2) % activeBassArr.length]!;
         const bOsc = this.ctx.createOscillator();
         const bFilter = this.ctx.createBiquadFilter();
         const bGain = this.ctx.createGain();
-        bOsc.type = 'triangle';
+        bOsc.type = activeBassWave;
         bOsc.frequency.setValueAtTime(bassFreq, now);
         bFilter.type = 'lowpass';
         bFilter.frequency.setValueAtTime(420, now);
@@ -310,9 +372,10 @@ export class SoundManager {
         });
       }
 
-      // 5. Melodía principal expresiva (doble oscilador cálido con ligero detune estilo acordeón/banjo)
+      // 5. Melodía principal expresiva (doble oscilador cálido con timbre por escenario)
       if (note) {
         const osc1 = this.ctx.createOscillator();
+        osc1.type = activeLeadWave;
         const osc2 = this.ctx.createOscillator();
         const lpf = this.ctx.createBiquadFilter();
         const g = this.ctx.createGain();

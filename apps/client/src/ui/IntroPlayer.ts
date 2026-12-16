@@ -119,7 +119,8 @@ export class IntroPlayer {
   private startTime = 0;
   private lastFrameTime = 0;
   private running = false;
-  private readonly durationSec = 8.6;
+  private readonly studioSplashSec = 2.6;
+  private readonly durationSec = 11.2;
 
   private sprites: Record<string, HTMLCanvasElement> = {};
   private spritesLoaded = false;
@@ -560,13 +561,81 @@ export class IntroPlayer {
     }
   }
 
+  private drawStudioSplash(w: number, h: number, st: number): void {
+    const ctx = this.ctx;
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.65);
+    bg.addColorStop(0, '#243a73');
+    bg.addColorStop(1, '#0d152a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Partículas doradas sutiles del estudio
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + st * 0.55;
+      const dist = 90 + (i % 5) * 38 + st * 22;
+      const px = w * 0.5 + Math.cos(a) * dist;
+      const py = h * 0.46 + Math.sin(a) * dist * 0.6;
+      const alpha = Math.max(0, 0.75 - Math.abs(st - 1.3) * 0.45);
+      ctx.fillStyle = i % 3 === 0 ? `rgba(92, 225, 230, ${alpha})` : `rgba(255, 228, 94, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 3 + (i % 3) * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const pop = easeOutBack(Math.min(1, st / 0.65));
+    const fadeOut = st > 2.1 ? Math.max(0, 1 - (st - 2.1) / 0.5) : 1;
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    ctx.translate(w * 0.5, h * 0.44);
+    ctx.scale(pop, pop);
+
+    // Emblema geométrico Yermain Games
+    ctx.fillStyle = '#19274d';
+    ctx.strokeStyle = '#ffd43b';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(-52, -98, 104, 104, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffe45e';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-24, -66);
+    ctx.lineTo(0, -40);
+    ctx.lineTo(24, -66);
+    ctx.moveTo(0, -40);
+    ctx.lineTo(0, -16);
+    ctx.stroke();
+
+    ctx.fillStyle = '#5ce1e6';
+    ctx.beginPath();
+    ctx.arc(26, -22, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Texto oficial Yermain Games + PRESENTA
+    const titlePx = Math.max(28, Math.min(w * 0.065, 54));
+    ctx.font = `900 ${titlePx}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe45e';
+    ctx.fillText('Yermain Games', 0, 44);
+
+    ctx.font = `800 ${Math.max(13, Math.min(w * 0.022, 18))}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    ctx.fillStyle = '#b9d6ff';
+    ctx.fillText('PRESENTA', 0, 86);
+    ctx.restore();
+  }
+
   private readonly frame = (now: number): void => {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
-    const t = (now - this.startTime) / 1000;
+    const rawT = (now - this.startTime) / 1000;
 
-    if (t >= this.durationSec) {
+    if (rawT >= this.durationSec) {
       this.stop();
       this.onComplete();
       return;
@@ -574,6 +643,15 @@ export class IntroPlayer {
 
     const w = window.innerWidth;
     const h = window.innerHeight;
+
+    // Fase 0 (0.0 – 2.6s): Presentación oficial del estudio Yermain Games
+    if (rawT < this.studioSplashSec) {
+      this.drawStudioSplash(w, h, rawT);
+      this.rafId = requestAnimationFrame(this.frame);
+      return;
+    }
+
+    const t = rawT - this.studioSplashSec;
     const floorY = h * 0.81;
     const actorSize = Math.max(96, Math.min(w, h) * 0.23);
     const chickSize = actorSize * 0.72;

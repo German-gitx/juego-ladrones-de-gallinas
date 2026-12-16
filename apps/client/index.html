@@ -38,7 +38,7 @@
 
             <button type="button" class="menu-hero-btn btn-setup" id="menu-btn-setup">
               <strong>Configurar partida</strong>
-              <small>2 a 12 jugadores · 12 personajes · 7 modalidades</small>
+              <small>2 a 12 jugadores · 24 personajes · 16 escenarios</small>
             </button>
 
             <button type="button" class="menu-sub-btn btn-warn" id="menu-btn-tournament">
@@ -51,7 +51,26 @@
             <button type="button" class="menu-sub-btn btn-online" id="menu-btn-online">
               Multijugador online
             </button>
+            <button type="button" class="menu-sub-btn" id="menu-btn-credits">
+              Créditos
+            </button>
           </div>
+
+          <footer class="studio-brand-footer" aria-label="Creado por Yermain Games">
+            <svg class="studio-logo-svg" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true">
+              <defs>
+                <linearGradient id="yg-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ffe45e" />
+                  <stop offset="100%" stop-color="#ff8c24" />
+                </linearGradient>
+              </defs>
+              <rect x="2" y="2" width="36" height="36" rx="10" fill="#1e2d56" stroke="url(#yg-grad)" stroke-width="3" />
+              <path d="M11 12l9 9 9-9" fill="none" stroke="url(#yg-grad)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M20 21v9" fill="none" stroke="url(#yg-grad)" stroke-width="3.6" stroke-linecap="round" />
+              <circle cx="29" cy="27" r="2.6" fill="#5ce1e6" />
+            </svg>
+            <span class="studio-brand-text">Creado por <strong>Yermain Games</strong></span>
+          </footer>
         </div>
       </section>
 
@@ -217,36 +236,15 @@
           <div id="online-connect-view">
             <div class="online-profile-row">
               <label class="setting-row">
-                <span>Eventos aleatorios</span>
-                <select class="cartoon-select" id="wiz-events">
-                  <option value="off">Desactivados</option>
-                  <option value="calm">Tranquilo</option>
-                  <option value="classic" selected>Clásico</option>
-                  <option value="chaotic">Caótico</option>
-                  <option value="madness">Locura absoluta</option>
-                </select>
-              </label>
-              <label class="setting-row">
                 <span>Tu nombre</span>
                 <input type="text" class="cartoon-input" id="online-player-name" maxlength="14" value="Pancho" />
               </label>
-              <label class="setting-row">
-                <span>Personaje</span>
-                <select class="cartoon-select" id="online-player-char">
-                  <option value="pancho">Pancho (Granjero)</option>
-                  <option value="lola">Lola (Campesina)</option>
-                  <option value="billy">Billy (Vaquero)</option>
-                  <option value="kuro">Kuro (Ninja)</option>
-                  <option value="merlin">Merlín (Mago)</option>
-                  <option value="tornillo">Tornillo (Robot)</option>
-                  <option value="barbanegra">Barbanegra (Pirata)</option>
-                  <option value="zork">Zork (Extraterrestre)</option>
-                  <option value="bruno">Bruno (Lobo)</option>
-                  <option value="clodomiro">Don Clodomiro (Infiltrado)</option>
-                  <option value="cacareo">Prof. Cacareo (Científico)</option>
-                  <option value="paca">Doña Paca (Valiente)</option>
-                </select>
-              </label>
+              <div class="setting-row">
+                <span>Personaje: <strong id="online-selected-char-label">Pancho</strong></span>
+                <button type="button" class="cartoon-btn btn-warn" id="online-btn-pick-char">
+                  Elegir personaje
+                </button>
+              </div>
             </div>
 
             <div class="online-split-grid" id="online-split-grid">
@@ -267,8 +265,22 @@
                 <label class="setting-row">
                   <span>Escenario</span>
                   <select class="cartoon-select" id="online-create-scenario">
-                    <option value="la-granja">La Granja</option>
-                    <option value="granja-congelada">Granja congelada</option>
+                    <option value="la-granja">01. La Granja</option>
+                    <option value="granja-congelada">02. Granja Congelada</option>
+                    <option value="tren-carga">03. Tren de Carga</option>
+                    <option value="barco-pirata">04. Barco Pirata</option>
+                    <option value="el-volcan">05. El Volcán</option>
+                    <option value="castillo-encantado">06. Castillo Encantado</option>
+                    <option value="invasion-extraterrestre">07. Invasión Extraterrestre</option>
+                    <option value="isla-tropical">08. Isla Tropical</option>
+                    <option value="los-tejados">09. Los Tejados</option>
+                    <option value="parque-diversiones">10. Parque de Diversiones</option>
+                    <option value="viejo-oeste">11. Viejo Oeste</option>
+                    <option value="reino-dulces">12. Reino de los Dulces</option>
+                    <option value="valle-jurasico">13. Valle Jurásico</option>
+                    <option value="desierto-egipcio">14. Desierto Egipcio</option>
+                    <option value="granja-embrujada">15. Granja Embrujada</option>
+                    <option value="navidad-granja">16. Navidad en la Granja</option>
                   </select>
                 </label>
                 <label class="setting-row">
@@ -278,6 +290,14 @@
                 <label class="setting-row">
                   <span>PIN opcional</span>
                   <input type="text" class="cartoon-input input-sm" id="online-create-pin" maxlength="6" placeholder="Opcional" />
+                </label>
+                <label class="setting-row">
+                  <span>Personajes repetidos</span>
+                  <select class="cartoon-select" id="online-create-dups">
+                    <option value="allowed" selected>Permitidos</option>
+                    <option value="unique-per-team">Exclusivos por equipo</option>
+                    <option value="unique-per-match">Exclusivos por partida</option>
+                  </select>
                 </label>
                 <label class="setting-row">
                   <span>Rellenar con bots</span>
@@ -336,23 +356,12 @@
             <div class="lobby-members" id="lobby-members-list"></div>
 
             <div class="lobby-local-controls" id="lobby-player-controls">
-              <label class="setting-row">
-                <span>Cambiar personaje</span>
-                <select class="cartoon-select" id="lobby-char-select">
-                  <option value="pancho">Pancho</option>
-                  <option value="lola">Lola</option>
-                  <option value="billy">Billy</option>
-                  <option value="kuro">Kuro</option>
-                  <option value="merlin">Merlín</option>
-                  <option value="tornillo">Tornillo</option>
-                  <option value="barbanegra">Barbanegra</option>
-                  <option value="zork">Zork</option>
-                  <option value="bruno">Bruno</option>
-                  <option value="clodomiro">Don Clodomiro</option>
-                  <option value="cacareo">Prof. Cacareo</option>
-                  <option value="paca">Doña Paca</option>
-                </select>
-              </label>
+              <div class="setting-row">
+                <span>Tu personaje: <strong id="lobby-current-char-label">Pancho</strong></span>
+                <button type="button" class="cartoon-btn btn-warn" id="lobby-btn-change-char">
+                  CAMBIAR PERSONAJE
+                </button>
+              </div>
               <button type="button" class="cartoon-btn" id="lobby-btn-ready">¡Listo!</button>
             </div>
 
@@ -362,6 +371,32 @@
                 ¡Iniciar partida!
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Selector Visual de Personajes (Cuadrícula + Vista previa) -->
+      <div class="modal-backdrop hidden" id="char-picker-modal" role="dialog" aria-modal="true" style="z-index: 60;">
+        <div class="modal-card char-picker-card">
+          <div class="modal-title-bar">
+            <h2 id="char-picker-title">Elegir personaje</h2>
+            <span class="version-tag">Catálogo Yermain Games</span>
+          </div>
+          <div class="char-picker-layout">
+            <div class="char-picker-grid" id="char-picker-grid"></div>
+            <div class="char-preview-pane">
+              <img id="char-preview-img" class="char-preview-img" alt="Vista previa del personaje" />
+              <h3 id="char-preview-name">Pancho</h3>
+              <p class="char-preview-role" id="char-preview-role">El Granjero</p>
+              <p class="char-preview-ability" id="char-preview-ability"></p>
+              <div class="char-preview-stats" id="char-preview-stats"></div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="cartoon-btn" id="char-picker-cancel">Cancelar</button>
+            <button type="button" class="cartoon-btn btn-primary" id="char-picker-confirm">
+              Confirmar personaje
+            </button>
           </div>
         </div>
       </div>
@@ -408,6 +443,29 @@
             <button type="button" class="cartoon-btn btn-primary" id="tourney-btn-start">
               ¡Iniciar Torneo!
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Créditos Oficiales (Yermain Games) -->
+      <div class="modal-backdrop hidden" id="credits-modal" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-title-bar">
+            <h2>Créditos</h2>
+            <span class="version-tag">Yermain Games</span>
+          </div>
+          <div class="credits-hero">
+            <strong>Yermain Games</strong>
+            <p>¡Ladrones de Gallinas! (Chicken Heist!) · v0.7.0</p>
+          </div>
+          <ul class="howto-list">
+            <li><b>Estudio creador:</b> Yermain Games — Diseño, dirección creativa y desarrollo integral.</li>
+            <li><b>Arte y personajes:</b> Sprites cartoon 2.5D originales, escenarios 3D estilizados y 24 personajes jugables.</li>
+            <li><b>Música y sonido:</b> Composiciones originales por escenario y efectos sintetizados con Web Audio API.</li>
+            <li><b>Tecnologías y licencias:</b> TypeScript (Apache-2.0), Three.js (MIT), Vite (MIT), Socket.IO (MIT), Vitest (MIT).</li>
+          </ul>
+          <div class="modal-actions">
+            <button type="button" class="cartoon-btn btn-primary" id="credits-btn-close">Cerrar</button>
           </div>
         </div>
       </div>
@@ -490,6 +548,9 @@
           <div class="diag-grid" id="diag-grid"></div>
         </aside>
 
+        <div class="portrait-tip" id="portrait-tip" aria-live="polite">
+          Gira tu dispositivo en horizontal para una mejor vista
+        </div>
         <div class="touch-layer hidden" id="touch-layer">
           <div class="joystick-zone" id="joystick-base" aria-label="Joystick virtual de movimiento">
             <div class="joystick-arrows" aria-hidden="true">
@@ -538,7 +599,7 @@
         <div class="modal-card">
           <div class="modal-title-bar">
             <h2>Configuración</h2>
-            <span class="version-tag">v0.6.0</span>
+            <span class="version-tag">v0.7.0</span>
           </div>
 
           <div class="settings-section">
@@ -573,6 +634,22 @@
             <div class="setting-row">
               <span>Controles táctiles</span>
               <button type="button" class="cartoon-btn" id="btn-touch-toggle">Mostrar / Ocultar</button>
+            </div>
+            <div class="setting-row">
+              <span>Movimiento táctil</span>
+              <select class="cartoon-select" id="select-touch-mode">
+                <option value="fixed" selected>Joystick fijo</option>
+                <option value="floating">Joystick flotante</option>
+                <option value="slide">Deslizamiento continuo</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span>Controles para zurdos</span>
+              <input type="checkbox" id="chk-touch-left" />
+            </div>
+            <div class="setting-row">
+              <span>Carrera automática táctil</span>
+              <input type="checkbox" id="chk-touch-autosprint" />
             </div>
             <div class="setting-row">
               <span>Panel de diagnóstico (F3)</span>

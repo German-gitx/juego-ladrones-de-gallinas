@@ -10,7 +10,23 @@ export type GameModeId =
   | 'chicken-race'
   | 'explosive-chicken'
   | 'defend-farm';
-export type ScenarioId = 'la-granja' | 'granja-congelada';
+export type ScenarioId =
+  | 'la-granja'
+  | 'granja-congelada'
+  | 'tren-carga'
+  | 'barco-pirata'
+  | 'el-volcan'
+  | 'castillo-encantado'
+  | 'invasion-extraterrestre'
+  | 'isla-tropical'
+  | 'los-tejados'
+  | 'parque-diversiones'
+  | 'viejo-oeste'
+  | 'reino-dulces'
+  | 'valle-jurasico'
+  | 'desierto-egipcio'
+  | 'granja-embrujada'
+  | 'navidad-granja';
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type WeatherKind = 'clear' | 'rain' | 'snow';
 export type BotDifficulty = 'beginner' | 'easy' | 'normal' | 'hard' | 'expert';
@@ -34,7 +50,19 @@ export type CharacterId =
   | 'bruno'
   | 'clodomiro'
   | 'cacareo'
-  | 'paca';
+  | 'paca'
+  | 'ramon'
+  | 'tocino'
+  | 'coco'
+  | 'rufino'
+  | 'plumon'
+  | 'jacinto'
+  | 'capitan'
+  | 'ramiro'
+  | 'chispitas'
+  | 'frijolito'
+  | 'pepe'
+  | 'margarita';
 
 export type EventProfile = 'off' | 'calm' | 'classic' | 'chaotic' | 'madness';
 

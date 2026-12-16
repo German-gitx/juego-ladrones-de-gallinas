@@ -280,8 +280,24 @@ export class OnlineClient {
     this.clearStoredSession();
   }
 
-  public updateMember(payload: { name?: string; characterId?: CharacterId; ready?: boolean }): void {
-    this.socket?.emit('room:updateMember', payload);
+  public updateMember(payload: {
+    name?: string;
+    characterId?: CharacterId;
+    accentColor?: string;
+    teamId?: number;
+    ready?: boolean;
+  }): Promise<RoomActionResult> {
+    if (!this.socket?.connected) {
+      return Promise.resolve({ ok: false, error: 'Sin conexión al servidor.' });
+    }
+    return new Promise<RoomActionResult>((resolve) => {
+      this.socket!.emit('room:updateMember', payload, (res) => {
+        if (res?.ok && res.room) {
+          this.currentRoom = res.room;
+        }
+        resolve(res ?? { ok: true });
+      });
+    });
   }
 
   public updateConfig(payload: Partial<RoomConfig>): void {

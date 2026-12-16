@@ -1,7 +1,7 @@
 # DEVELOPMENT_STATUS — ¡Ladrones de Gallinas! (`Chicken Heist!`)
 
 **Última actualización:** 2026-12-16  
-**Versión actual:** `0.6.0` — **Etapas 1–7 + 12 Personajes, 11 Objetos, 8 Eventos Aleatorios, Defiende tu Granja y Gran Torneo COMPLETADOS**
+**Versión actual:** `0.7.0` — **Actualización Integral Yermain Games (Etapas 1–7: Selección Online, Táctil Completo, 24 Personajes, 16 Escenarios y 16 Bandas Sonoras)**
 
 ## 1. Estado real por Etapa (Sección 33)
 | Etapa | Estado | Implementación verificada |
@@ -16,6 +16,6 @@
 | **Etapa 8 (Torneo, Cooperativo, Personajes 5–12 y Escenarios)** | 🟡 En progreso | **Personajes 5–12**, **11 objetos**, **8 eventos aleatorios**, **Defiende tu granja (coop con zorros)** y **Gran Torneo** completados; pendientes Campaña individual y escenarios 3–12 |
 
 ## 2. Pruebas automatizadas (`npm test`)
-- **26/26 pruebas unitarias pasadas**:
-  - `packages/simulation/src/SimulationWorld.test.ts` (21 pruebas): simulaciones completas de 2, 4, 7 impares y **12 participantes**, *El gran robo*, *Guerra de granjas*, *Carrera de gallinas*, **Defiende tu granja (oleadas de zorros)**, **11 objetos cómicos**, **eventos aleatorios** y **habilidades de personajes 5–12**.
-  - `apps/server/src/RoomManager.test.ts` (5 pruebas): creación de sala con PIN, cupo hasta 12 participantes + espectadores sin consumir cupo, permisos de anfitrión y expulsión, transferencia de anfitrión y reconexión con `sessionToken`, deduplicación de secuencia, límite anti-spam y simulación autoritativa 60 Hz.
+- **30/30 pruebas unitarias pasadas**:
+  - `packages/simulation/src/SimulationWorld.test.ts` (23 pruebas): simulaciones completas de 2 a **12 participantes**, todas las modalidades (incluida *Defiende tu granja*), **11 objetos cómicos**, **eventos aleatorios**, **los 24 personajes y sus habilidades** y **los 16 escenarios**.
+  - `apps/server/src/RoomManager.test.ts` (7 pruebas): salas privadas con PIN, hasta 12 jugadores + espectadores, `HOST_PASSWORD` HMAC, selección de personaje para anfitrión/invitados, exclusividad y conservación en partida.

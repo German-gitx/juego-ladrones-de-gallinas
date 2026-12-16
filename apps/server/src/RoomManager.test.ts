@@ -175,4 +175,35 @@ describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
       token
     );
   });
+
+  it('permite selección de personaje al anfitrión/invitados, valida exclusividad y conserva personaje en partida', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('host', {
+      name: 'Yermain',
+      characterId: 'merlin',
+      config: { maxPlayers: 4, duplicateRule: 'unique-per-match' },
+    });
+    const code = created.code!;
+    expect(created.room?.members[0]?.characterId).toBe('merlin');
+
+    // El anfitrión cambia a Tornillo desde la sala sin recrearla
+    const hostChange = mgr.updateMember('host', { characterId: 'tornillo' });
+    expect(hostChange.room).not.toBeNull();
+    expect(hostChange.room?.members[0]?.characterId).toBe('tornillo');
+
+    // Invitado intenta elegir Tornillo -> reasignado automáticamente o rechazado al cambiar
+    const guestJoin = mgr.joinRoom('guest', { code, name: 'Ana', characterId: 'lola' });
+    expect(guestJoin.ok).toBe(true);
+    const conflict = mgr.updateMember('guest', { characterId: 'tornillo' });
+    expect(conflict.room).toBeNull();
+    expect(conflict.error).toContain('Tornillo');
+
+    // Al iniciar partida, el anfitrión conserva exactamente Tornillo (nunca vuelve a Pancho)
+    const started = mgr.startMatch('host');
+    expect(started.ok).toBe(true);
+    const hostPlayer = started.managedRoom?.world?.getSnapshot().players.find(
+      (p) => p.id === created.localPlayerId
+    );
+    expect(hostPlayer?.characterId).toBe('tornillo');
+  });
 });

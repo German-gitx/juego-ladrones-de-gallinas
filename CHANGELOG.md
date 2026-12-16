@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.7.0] - 2026-12-16
+### Yermain Games, Selección Online Visual, 24 Personajes, 16 Escenarios + Música y Soporte Táctil Completo
+- **Identidad oficial `Yermain Games` (Etapa 3):** Logotipo SVG escalable permanente en el Menú Principal (*Creado por Yermain Games*), splash animado del estudio (`Yermain Games PRESENTA`, 2.6 s, omitible) antes del intro cartoon y modal oficial de **Créditos**.
+- **Selección de personajes online (Etapa 1):** Nuevo **Selector Visual de Personajes** (`CharacterPickerModal.ts`) con retratos, estadísticas y selección en 1 clic para **anfitrión e invitados**, botón **CAMBIAR PERSONAJE** en sala de espera y regla autoritativa de **Personajes repetidos** (`Permitidos / Exclusivos por equipo / Exclusivos por partida`).
+- **Compatibilidad táctil completa (Etapa 2):** 3 modalidades de movimiento (*Joystick fijo*, *Joystick flotante* y *Deslizamiento continuo*), multitáctil real con `pointerId` + `setPointerCapture`, modo zurdo, carrera automática táctil, vibración háptica, prevención de zoom accidental y zonas seguras móviles.
+- **24 Personajes jugables (Etapa 4):** Incorporados los personajes 13–24 (*Ramón, Tocino, Coco, Rufino, Conde Plumón, Jacinto, Capitán Corral, Ramiro, Chispitas, Don Frijolito, Mapache Pepe y Margarita*) con habilidades reales y sprites cartoon 2.5D diferenciados.
+- **16 Escenarios + 16 Bandas Sonoras Exclusivas (Etapas 5 y 6):** Ampliado el catálogo a los 16 escenarios con paleta, mecánicas físicas propias (baja gravedad espacial, viento, suelo elástico, hielo deslizante), música procedural exclusiva por escenario, botón **Escuchar música** en el selector y gestión móvil de `AudioContext`.
+- **Pruebas y documentación (Etapa 7):** **30/30 pruebas unitarias** pasadas y catálogos documentados (`CHARACTER_CATALOG.md`, `SCENARIO_CATALOG.md`, `AUDIO_CATALOG.md`, `MOBILE_SUPPORT.md`).
+
 ## [0.6.0] - 2026-12-16
 ### Gran Torneo, Modo Cooperativo Defiende tu Granja y Corrección de Build en Render
 - **Modo Cooperativo *Defiende tu granja* (`defend-farm`):** Corral compartido para todos los jugadores, oleadas progresivas de **zorros invasores** con sprite cartoon 2.5D, repulsión con dash (`F`) o carrera (+2 pts cooperativos) y rescate de gallinas.

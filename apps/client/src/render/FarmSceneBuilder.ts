@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createSeededRng } from '@chicken-heist/shared';
-import type { FarmMapConfig } from '@chicken-heist/game-config';
+import { getScenarioDefinition, type FarmMapConfig } from '@chicken-heist/game-config';
 import {
   getRiverCenterZ,
   getRiverHalfWidth,
@@ -132,7 +132,9 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   const dirtWarm = new THREE.Color(map.isFrozen ? 0xc2d6e8 : 0xd9ae6c);
   const dirtEdge = new THREE.Color(map.isFrozen ? 0xb0c8de : 0xc49a5c);
   const sandBank = new THREE.Color(map.isFrozen ? 0xcfe8ff : 0xe5cb8e);
-  const riverBed = new THREE.Color(map.isFrozen ? 0x7cc8f0 : 0x528f8b);
+  const scenTheme = getScenarioDefinition(map.scenarioId);
+  const tintGround = new THREE.Color(scenTheme.groundHex);
+  const riverBed = new THREE.Color(scenTheme.riverHex).multiplyScalar(0.75);
   const tmpColor = new THREE.Color();
 
   for (let i = 0; i < posAttr.count; i++) {
@@ -165,6 +167,8 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     }
     if (distRiver < localHalfW - 0.25) {
       tmpColor.lerp(riverBed, 0.78);
+    } else if (map.scenarioId !== 'la-granja' && !map.isFrozen) {
+      tmpColor.lerp(tintGround, 0.65);
     }
 
     colors[i * 3] = tmpColor.r;

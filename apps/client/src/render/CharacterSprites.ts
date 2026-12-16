@@ -130,6 +130,102 @@ export function createRivalSpriteTexture(
       skin: '#ffd4b0',
       hair: '#dfe6e9',
     },
+    ramon: {
+      shirt: '#74b9ff',
+      pants: '#0984e3',
+      hat: '#f5f6fa',
+      accent: '#ff9ff3',
+      skin: '#f5f6fa',
+      hair: '#dfe6e9',
+    },
+    tocino: {
+      shirt: '#ff9ff3',
+      pants: '#e84393',
+      hat: '#f8a5c2',
+      accent: '#ffeaa7',
+      skin: '#f8a5c2',
+      hair: '#f78fb3',
+    },
+    coco: {
+      shirt: '#e17055',
+      pants: '#6c3d1e',
+      hat: '#8d5524',
+      accent: '#ffe047',
+      skin: '#d99b66',
+      hair: '#5c3317',
+    },
+    rufino: {
+      shirt: '#e67e22',
+      pants: '#2c3e50',
+      hat: '#d35400',
+      accent: '#fff7e6',
+      skin: '#f39c12',
+      hair: '#d35400',
+    },
+    plumon: {
+      shirt: '#2d1e42',
+      pants: '#1a1423',
+      hat: '#6c5ce7',
+      accent: '#e63946',
+      skin: '#e8eaf6',
+      hair: '#1a1423',
+    },
+    jacinto: {
+      shirt: '#636e72',
+      pants: '#2d3436',
+      hat: '#55efc4',
+      accent: '#a29bfe',
+      skin: '#81ecec',
+      hair: '#2d3436',
+    },
+    capitan: {
+      shirt: '#0984e3',
+      pants: '#d63031',
+      hat: '#fdcb6e',
+      accent: '#ffeaa7',
+      skin: '#ffd4b0',
+      hair: '#6b3a1e',
+    },
+    ramiro: {
+      shirt: '#00b894',
+      pants: '#006266',
+      hat: '#55efc4',
+      accent: '#ff7675',
+      skin: '#55efc4',
+      hair: '#00b894',
+    },
+    chispitas: {
+      shirt: '#fd79a8',
+      pants: '#00cec9',
+      hat: '#ffeaa7',
+      accent: '#e63946',
+      skin: '#ffffff',
+      hair: '#ff6b6b',
+    },
+    frijolito: {
+      shirt: '#00a8ff',
+      pants: '#192a56',
+      hat: '#dcdde1',
+      accent: '#74b9ff',
+      skin: '#ffd4b0',
+      hair: '#2f3640',
+    },
+    pepe: {
+      shirt: '#636e72',
+      pants: '#2d3436',
+      hat: '#b2bec3',
+      accent: '#dfe6e9',
+      skin: '#b2bec3',
+      hair: '#2d3436',
+    },
+    margarita: {
+      shirt: '#ffffff',
+      pants: '#2d3436',
+      hat: '#f5f6fa',
+      accent: '#ff9ff3',
+      skin: '#ffffff',
+      hair: '#2d3436',
+    },
   };
   const pal = palettes[characterId] ?? palettes.lola!;
 
@@ -315,6 +411,119 @@ export function createRivalSpriteTexture(
     drawOutlined(pal.accent, () => {
       ctx.roundRect(-64, -138, 128, 20, 10);
     }, 6);
+  } else if (characterId === 'ramon') {
+    // Orejas largas de conejo
+    for (const sx of [-28, 28]) {
+      drawOutlined(pal.hat, () => {
+        ctx.ellipse(sx, -176, 18, 56, sx < 0 ? -0.15 : 0.15, 0, Math.PI * 2);
+      }, 7);
+      drawOutlined(pal.accent, () => {
+        ctx.ellipse(sx, -176, 8, 36, sx < 0 ? -0.15 : 0.15, 0, Math.PI * 2);
+      }, 4);
+    }
+  } else if (characterId === 'tocino') {
+    // Orejas de cerdito + hocico rosado
+    for (const sx of [-48, 48]) {
+      drawOutlined(pal.hat, () => {
+        ctx.ellipse(sx, -134, 20, 26, sx < 0 ? -0.4 : 0.4, 0, Math.PI * 2);
+      }, 7);
+    }
+    drawOutlined('#ff7675', () => {
+      ctx.ellipse(0, -64, 24, 16, 0, 0, Math.PI * 2);
+    }, 6);
+  } else if (characterId === 'coco') {
+    // Orejas redondas de mono
+    for (const sx of [-72, 72]) {
+      drawOutlined(pal.hat, () => {
+        ctx.arc(sx, -84, 22, 0, Math.PI * 2);
+      }, 7);
+    }
+  } else if (characterId === 'rufino') {
+    // Orejas puntiagudas de zorro naranja
+    for (const sx of [-48, 48]) {
+      drawOutlined(pal.hat, () => {
+        ctx.moveTo(sx - 20, -124);
+        ctx.lineTo(sx * 1.2, -196);
+        ctx.lineTo(sx + 20, -124);
+        ctx.closePath();
+      }, 7);
+    }
+  } else if (characterId === 'plumon') {
+    // Cuello alto de vampiro + cabello en pico
+    drawOutlined(pal.accent, () => {
+      ctx.moveTo(-78, -26);
+      ctx.lineTo(-92, -96);
+      ctx.lineTo(-54, -44);
+      ctx.moveTo(78, -26);
+      ctx.lineTo(92, -96);
+      ctx.lineTo(54, -44);
+    }, 7);
+  } else if (characterId === 'jacinto') {
+    // Tornillos laterales + cicatriz divertida
+    for (const sx of [-74, 74]) {
+      drawOutlined('#b2bec3', () => {
+        ctx.roundRect(sx - 10, -96, 20, 14, 4);
+      }, 5);
+    }
+  } else if (characterId === 'capitan') {
+    // Antifaz heroico + cresta dorada
+    drawOutlined(pal.accent, () => {
+      ctx.roundRect(-58, -104, 116, 26, 10);
+    }, 6);
+    drawOutlined('#e63946', () => {
+      ctx.moveTo(-14, -142);
+      ctx.lineTo(0, -194);
+      ctx.lineTo(14, -142);
+      ctx.closePath();
+    }, 6);
+  } else if (characterId === 'ramiro') {
+    // Ojos saltones de sapo arriba de la cabeza
+    for (const sx of [-36, 36]) {
+      drawOutlined(pal.skin, () => {
+        ctx.arc(sx, -138, 24, 0, Math.PI * 2);
+      }, 7);
+    }
+  } else if (characterId === 'chispitas') {
+    // Peluca de payaso colorida + nariz roja
+    drawOutlined('#ff6b6b', () => {
+      ctx.arc(-62, -116, 28, 0, Math.PI * 2);
+    }, 6);
+    drawOutlined('#4ecdc4', () => {
+      ctx.arc(62, -116, 28, 0, Math.PI * 2);
+    }, 6);
+    drawOutlined('#e63946', () => {
+      ctx.arc(0, -68, 14, 0, Math.PI * 2);
+    }, 5);
+  } else if (characterId === 'frijolito') {
+    // Gorro de hielo cristalino
+    drawOutlined('#74b9ff', () => {
+      ctx.moveTo(-54, -130);
+      ctx.lineTo(0, -196);
+      ctx.lineTo(54, -130);
+      ctx.closePath();
+    }, 7);
+  } else if (characterId === 'pepe') {
+    // Antifaz de mapache + orejas redondas
+    for (const sx of [-48, 48]) {
+      drawOutlined(pal.hair, () => {
+        ctx.arc(sx, -136, 20, 0, Math.PI * 2);
+      }, 6);
+    }
+    drawOutlined(pal.hair, () => {
+      ctx.roundRect(-58, -104, 116, 28, 12);
+    }, 5);
+  } else if (characterId === 'margarita') {
+    // Cuernos y orejas de vaca + manchas negras
+    for (const sx of [-42, 42]) {
+      drawOutlined('#ffeaa7', () => {
+        ctx.ellipse(sx, -150, 12, 26, sx < 0 ? -0.45 : 0.45, 0, Math.PI * 2);
+      }, 6);
+    }
+    ctx.fillStyle = '#2d3436';
+    ctx.beginPath();
+    ctx.arc(-28, 12, 20, 0, Math.PI * 2);
+    ctx.arc(32, 34, 18, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Sombrero vaquero de Billy
     drawOutlined(pal.hat, () => {

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { clamp } from '@chicken-heist/shared';
 import type { CharacterId, SimulationSnapshot } from '@chicken-heist/shared';
-import { createScaledFarmMap } from '@chicken-heist/game-config';
+import { ALL_PLAYABLE_CHARACTER_IDS, CHARACTER_CONFIGS, createScaledFarmMap } from '@chicken-heist/game-config';
 import {
   createSimulationWorld,
   type HumanParticipantSlot,
@@ -47,6 +47,7 @@ const DEFAULT_ROOM_CONFIG: RoomConfig = {
   timeOfDay: 'day',
   weather: 'clear',
   eventProfile: 'classic',
+  duplicateRule: 'allowed',
   fillWithBots: true,
 };
 
@@ -101,6 +102,8 @@ export class RoomManager {
         playerId: m.playerId,
         name: m.name,
         characterId: m.characterId,
+        accentColor: m.accentColor,
+        teamId: m.teamId,
         isHost: m.socketId === room.hostSocketId,
         isSpectator: m.isSpectator,
         ready: m.ready,
@@ -131,7 +134,9 @@ export class RoomManager {
       sessionToken,
       playerId,
       name: sanitizeName(payload.name),
-      characterId: payload.characterId,
+      characterId: CHARACTER_CONFIGS[payload.characterId] ? payload.characterId : 'pancho',
+      accentColor: payload.accentColor,
+      teamId: 0,
       isHost: true,
       isSpectator: false,
       ready: true,
@@ -220,12 +225,25 @@ export class RoomManager {
 
     const sessionToken = generateSessionToken();
     const playerId = isSpectator ? `spec-${this.playerCounter++}` : `net-p-${this.playerCounter++}`;
+    const assignedTeam = payload.teamId ?? (activeCount % Math.max(2, room.config.teamCount));
+    let chosenChar: CharacterId = CHARACTER_CONFIGS[payload.characterId]
+      ? payload.characterId
+      : 'pancho';
+    if (!isSpectator && !this.isCharacterAvailable(room, chosenChar, '', assignedTeam)) {
+      const fallback = ALL_PLAYABLE_CHARACTER_IDS.find((cid) =>
+        this.isCharacterAvailable(room, cid, '', assignedTeam)
+      );
+      if (fallback) chosenChar = fallback;
+    }
+
     const member: InternalMember = {
       socketId,
       sessionToken,
       playerId,
       name: sanitizeName(payload.name),
-      characterId: payload.characterId,
+      characterId: chosenChar,
+      accentColor: payload.accentColor,
+      teamId: assignedTeam,
       isHost: false,
       isSpectator,
       ready: false,
@@ -247,18 +265,59 @@ export class RoomManager {
     };
   }
 
+  private isCharacterAvailable(
+    room: ManagedRoom,
+    characterId: CharacterId,
+    ignoreSocketId: string,
+    teamId?: number
+  ): boolean {
+    const rule = room.config.duplicateRule ?? 'allowed';
+    if (rule === 'allowed') return true;
+    for (const m of room.members) {
+      if (m.isSpectator || m.socketId === ignoreSocketId) continue;
+      if (m.characterId !== characterId) continue;
+      if (rule === 'unique-per-match') return false;
+      if (rule === 'unique-per-team' && (m.teamId ?? 0) === (teamId ?? 0)) return false;
+    }
+    return true;
+  }
+
   public updateMember(
     socketId: string,
-    patch: { name?: string; characterId?: CharacterId; ready?: boolean }
-  ): ManagedRoom | null {
+    patch: {
+      name?: string;
+      characterId?: CharacterId;
+      accentColor?: string;
+      teamId?: number;
+      ready?: boolean;
+    }
+  ): { room: ManagedRoom | null; error?: string } {
     const room = this.getRoomBySocket(socketId);
-    if (!room) return null;
+    if (!room) return { room: null, error: 'No estás en una sala.' };
     const m = room.members.find((x) => x.socketId === socketId);
-    if (!m) return null;
+    if (!m) return { room: null, error: 'Miembro no encontrado.' };
+
+    const nextTeam = patch.teamId !== undefined ? patch.teamId : m.teamId;
+    if (patch.characterId !== undefined) {
+      if (!CHARACTER_CONFIGS[patch.characterId]) {
+        return { room: null, error: 'Personaje inválido.' };
+      }
+      if (!m.isSpectator && !this.isCharacterAvailable(room, patch.characterId, socketId, nextTeam)) {
+        return {
+          room: null,
+          error: `${CHARACTER_CONFIGS[patch.characterId].displayName} ya fue elegido por otro jugador.`,
+        };
+      }
+      if (m.characterId !== patch.characterId) {
+        m.characterId = patch.characterId;
+        if (!m.isHost) m.ready = false;
+      }
+    }
     if (patch.name !== undefined) m.name = sanitizeName(patch.name);
-    if (patch.characterId !== undefined) m.characterId = patch.characterId;
+    if (patch.accentColor !== undefined) m.accentColor = patch.accentColor;
+    if (patch.teamId !== undefined) m.teamId = patch.teamId;
     if (patch.ready !== undefined) m.ready = patch.ready;
-    return room;
+    return { room };
   }
 
   public updateConfig(socketId: string, patch: Partial<RoomConfig>): ManagedRoom | null {

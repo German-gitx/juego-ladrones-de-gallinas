@@ -1,6 +1,46 @@
 import type { PlayerInput } from '@chicken-heist/shared';
 import { clamp } from '@chicken-heist/shared';
 
+export type TouchMoveMode = 'fixed' | 'floating' | 'slide';
+
+export interface TouchControlPrefs {
+  mode: TouchMoveMode;
+  buttonScale: number;
+  opacity: number;
+  leftHanded: boolean;
+  autoSprint: boolean;
+  vibration: boolean;
+}
+
+export const DEFAULT_TOUCH_PREFS: TouchControlPrefs = {
+  mode: 'fixed',
+  buttonScale: 1,
+  opacity: 0.9,
+  leftHanded: false,
+  autoSprint: false,
+  vibration: true,
+};
+
+const TOUCH_PREFS_KEY = 'chicken_heist_touch_v1';
+
+export function loadTouchPrefs(): TouchControlPrefs {
+  try {
+    const raw = localStorage.getItem(TOUCH_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_TOUCH_PREFS };
+    return { ...DEFAULT_TOUCH_PREFS, ...(JSON.parse(raw) as Partial<TouchControlPrefs>) };
+  } catch {
+    return { ...DEFAULT_TOUCH_PREFS };
+  }
+}
+
+export function saveTouchPrefs(prefs: TouchControlPrefs): void {
+  try {
+    localStorage.setItem(TOUCH_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignorar en modos privados
+  }
+}
+
 export interface InputCallbacks {
   onOrbit(deltaYaw: number, deltaPitch: number): void;
   onZoom(delta: number): void;
@@ -19,6 +59,9 @@ export class InputManager {
   private touchAction = false;
   private touchAbility = false;
   private touchPush = false;
+  private touchPrefs: TouchControlPrefs = loadTouchPrefs();
+  private joystickBaseEl: HTMLElement | null = null;
+  private joystickKnobEl: HTMLElement | null = null;
 
   private isMouseDragging = false;
   private lastMouseX = 0;
@@ -42,6 +85,8 @@ export class InputManager {
 
   private bindKeyboardAndMouse(): void {
     const onKeyDown = (e: KeyboardEvent): void => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'F3') {
         e.preventDefault();
         this.callbacks.onToggleDiagnostics();
@@ -114,9 +159,34 @@ export class InputManager {
       e.preventDefault();
     };
 
-    // Control táctil de cámara arrastrando sobre el lienzo libre
+    // Control táctil en el lienzo: Modalidad B (Joystick flotante), Modalidad C (Deslizamiento continuo) o cámara
     const onCanvasPointerDown = (e: PointerEvent): void => {
       if (e.pointerType !== 'touch') return;
+      const mode = this.touchPrefs.mode;
+
+      // Modalidad B (flotante) en mitad izquierda (o derecha si zurdo) o Modalidad C (deslizamiento libre)
+      const isMoveZone =
+        mode === 'slide' ||
+        (mode === 'floating' &&
+          (this.touchPrefs.leftHanded
+            ? e.clientX > window.innerWidth * 0.45
+            : e.clientX < window.innerWidth * 0.55));
+
+      if (isMoveZone && this.joystickPointerId === null) {
+        e.preventDefault();
+        this.joystickPointerId = e.pointerId;
+        this.joystickOriginX = e.clientX;
+        this.joystickOriginY = e.clientY;
+        if (this.joystickBaseEl && mode === 'floating') {
+          this.joystickBaseEl.style.left = `${e.clientX - 61}px`;
+          this.joystickBaseEl.style.top = `${e.clientY - 61}px`;
+          this.joystickBaseEl.style.bottom = 'auto';
+          this.joystickBaseEl.style.right = 'auto';
+          this.joystickBaseEl.style.opacity = String(this.touchPrefs.opacity);
+        }
+        return;
+      }
+
       if (this.cameraTouchPointerId !== null) return;
       this.cameraTouchPointerId = e.pointerId;
       this.lastCameraTouchX = e.clientX;
@@ -124,6 +194,28 @@ export class InputManager {
     };
 
     const onCanvasPointerMove = (e: PointerEvent): void => {
+      if (e.pointerId === this.joystickPointerId && this.touchPrefs.mode !== 'fixed') {
+        e.preventDefault();
+        const maxRadius = 46;
+        const dx = e.clientX - this.joystickOriginX;
+        const dy = e.clientY - this.joystickOriginY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 6) {
+          this.touchMoveX = 0;
+          this.touchMoveZ = 0;
+        } else {
+          const clampedDist = Math.min(dist, maxRadius);
+          const angle = Math.atan2(dy, dx);
+          const nx = Math.cos(angle) * clampedDist;
+          const ny = Math.sin(angle) * clampedDist;
+          if (this.joystickKnobEl) {
+            this.joystickKnobEl.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+          }
+          this.touchMoveX = clamp(nx / maxRadius, -1, 1);
+          this.touchMoveZ = clamp(ny / maxRadius, -1, 1);
+        }
+        return;
+      }
       if (e.pointerId !== this.cameraTouchPointerId) return;
       const dx = e.clientX - this.lastCameraTouchX;
       const dy = e.clientY - this.lastCameraTouchY;
@@ -133,6 +225,17 @@ export class InputManager {
     };
 
     const onCanvasPointerEnd = (e: PointerEvent): void => {
+      if (e.pointerId === this.joystickPointerId && this.touchPrefs.mode !== 'fixed') {
+        this.joystickPointerId = null;
+        this.touchMoveX = 0;
+        this.touchMoveZ = 0;
+        if (this.joystickKnobEl) {
+          this.joystickKnobEl.style.transform = 'translate(-50%, -50%)';
+        }
+        if (this.joystickBaseEl && this.touchPrefs.mode === 'floating') {
+          this.joystickBaseEl.style.opacity = '0';
+        }
+      }
       if (e.pointerId === this.cameraTouchPointerId) {
         this.cameraTouchPointerId = null;
       }
@@ -169,6 +272,31 @@ export class InputManager {
     });
   }
 
+  public setTouchPrefs(prefs: TouchControlPrefs): void {
+    this.touchPrefs = { ...prefs };
+    saveTouchPrefs(this.touchPrefs);
+    if (this.joystickBaseEl) {
+      if (prefs.mode === 'fixed') {
+        this.joystickBaseEl.style.top = '';
+        this.joystickBaseEl.style.bottom = '';
+        this.joystickBaseEl.style.left = '';
+        this.joystickBaseEl.style.right = '';
+        this.joystickBaseEl.style.opacity = String(prefs.opacity);
+        this.joystickBaseEl.style.pointerEvents = 'auto';
+      } else if (prefs.mode === 'floating') {
+        this.joystickBaseEl.style.opacity = '0';
+        this.joystickBaseEl.style.pointerEvents = 'none';
+      } else {
+        this.joystickBaseEl.style.opacity = '0';
+        this.joystickBaseEl.style.pointerEvents = 'none';
+      }
+    }
+  }
+
+  public getTouchPrefs(): TouchControlPrefs {
+    return { ...this.touchPrefs };
+  }
+
   public bindTouchControls(
     joystickBase: HTMLElement,
     joystickKnob: HTMLElement,
@@ -180,6 +308,9 @@ export class InputManager {
       ability: HTMLElement;
     }
   ): void {
+    this.joystickBaseEl = joystickBase;
+    this.joystickKnobEl = joystickKnob;
+    this.setTouchPrefs(this.touchPrefs);
     const maxRadius = 42;
 
     const resetJoystick = (): void => {
@@ -230,15 +361,29 @@ export class InputManager {
     joystickBase.addEventListener('pointermove', onJoyMove);
     joystickBase.addEventListener('pointerup', onJoyEnd);
     joystickBase.addEventListener('pointercancel', onJoyEnd);
+    joystickBase.addEventListener('lostpointercapture', onJoyEnd);
 
     const bindHoldButton = (el: HTMLElement, setter: (pressed: boolean) => void): void => {
+      let activePid: number | null = null;
       const down = (e: PointerEvent): void => {
         e.preventDefault();
         e.stopPropagation();
+        if (activePid !== null) return;
+        activePid = e.pointerId;
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Algunos navegadores no permiten capture en botones sintéticos
+        }
         el.classList.add('is-pressed');
+        if (this.touchPrefs.vibration && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate(14);
+        }
         setter(true);
       };
       const up = (e: PointerEvent): void => {
+        if (activePid !== null && e.pointerId !== activePid) return;
+        activePid = null;
         e.preventDefault();
         el.classList.remove('is-pressed');
         setter(false);
@@ -246,12 +391,12 @@ export class InputManager {
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
+      el.addEventListener('lostpointercapture', up);
       this.cleanups.push(() => {
         el.removeEventListener('pointerdown', down);
         el.removeEventListener('pointerup', up);
         el.removeEventListener('pointercancel', up);
-        el.removeEventListener('pointerleave', up);
+        el.removeEventListener('lostpointercapture', up);
       });
     };
 
@@ -278,9 +423,13 @@ export class InputManager {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
 
+    const touchMoving = Math.hypot(this.touchMoveX, this.touchMoveZ) > 0.25;
     let jump = this.keys.has('Space') || this.touchJump;
     let sprint =
-      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.touchSprint ||
+      (this.touchPrefs.autoSprint && touchMoving);
     let action = this.keys.has('KeyE') || this.touchAction;
     let ability = this.keys.has('KeyQ') || this.touchAbility;
     let push = this.keys.has('KeyF') || this.touchPush;

@@ -258,10 +258,14 @@ export function startMultiplayerServer(port = PORT): {
       cb(res);
     });
 
-    socket.on('room:updateMember', (patch) => {
-      const room = roomManager.updateMember(socket.id, patch);
-      if (room) {
-        io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+    socket.on('room:updateMember', (patch, cb) => {
+      const res = roomManager.updateMember(socket.id, patch);
+      if (res.room) {
+        const serialized = roomManager.serializeRoom(res.room);
+        io.to(res.room.code).emit('room:state', serialized);
+        cb?.({ ok: true, room: serialized });
+      } else {
+        cb?.({ ok: false, error: res.error ?? 'No se pudo actualizar.' });
       }
     });
 
