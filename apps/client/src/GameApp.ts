@@ -10,6 +10,7 @@ import {
 import { createSimulationWorld, type SimulationWorld } from '@chicken-heist/simulation';
 import { buildFarmScene, type BuiltFarmScene } from './render/FarmSceneBuilder.js';
 import { createCharacterRig, type CharacterRig } from './render/CharacterRig.js';
+import { createFoxSpriteTexture } from './render/CharacterSprites.js';
 import { createChickenRig, type ChickenRig } from './render/ChickenModel.js';
 import { VfxSystem } from './render/VfxSystem.js';
 import { CameraController } from './render/CameraController.js';
@@ -20,6 +21,7 @@ import { UIManager } from './ui/UIManager.js';
 import { MenuFlowController, type MatchLaunchConfig } from './ui/MenuFlow.js';
 import { OnlineClient } from './network/OnlineClient.js';
 import { OnlineLobbyUI } from './ui/OnlineLobbyUI.js';
+import { TournamentController } from './ui/TournamentController.js';
 
 const ITEM_COLORS: Record<ItemKind, number> = {
   banana: 0xffe047,
@@ -52,6 +54,7 @@ export class GameApp {
   private readonly playerRigs = new Map<string, CharacterRig>();
   private readonly chickenRigs = new Map<string, ChickenRig>();
   private readonly itemMeshes = new Map<string, THREE.Mesh>();
+  private readonly foxMeshes = new Map<string, THREE.Mesh>();
   private readonly vfx: VfxSystem;
   private readonly cameraController: CameraController;
   private readonly qualityManager: QualityManager;
@@ -61,6 +64,8 @@ export class GameApp {
   private readonly menuFlow: MenuFlowController;
   private readonly onlineClient: OnlineClient;
   private readonly onlineLobbyUI: OnlineLobbyUI;
+  private readonly tournament = new TournamentController();
+  private recordedTournamentFinish = false;
 
   private inMenu = true;
   private onlineActive = false;
@@ -209,11 +214,18 @@ export class GameApp {
     this.onlineLobbyUI = new OnlineLobbyUI(this.onlineClient);
 
     this.menuFlow = new MenuFlowController(
-      (cfg) => this.launchConfiguredMatch(cfg),
+      (cfg) => {
+        this.tournament.stopTournament();
+        this.launchConfiguredMatch(cfg);
+      },
       () => this.uiManager.setPauseVisible(true),
       (prefillCode) => {
         const prefs = this.menuFlow.getPreferences();
         this.onlineLobbyUI.open(prefs.playerName, prefs.playerCharacterId, prefillCode);
+      },
+      (tCfg) => {
+        const firstRound = this.tournament.startTournament(tCfg);
+        this.launchConfiguredMatch(firstRound);
       }
     );
 
@@ -263,6 +275,13 @@ export class GameApp {
       (mesh.material as THREE.Material).dispose();
     }
     this.itemMeshes.clear();
+
+    for (const mesh of this.foxMeshes.values()) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    this.foxMeshes.clear();
   }
 
   private applyAtmosphere(timeOfDay: TimeOfDay, weather: WeatherKind, isFrozen: boolean): void {
@@ -326,9 +345,17 @@ export class GameApp {
     this.onlineLocalPlayerId = null;
     this.onlineSnapshot = null;
     this.inMenu = false;
+    this.recordedTournamentFinish = false;
     this.lastLaunchConfig = cfg;
     this.uiManager.hideResults();
     this.uiManager.setRematchVisible(true);
+    this.uiManager.setRematchLabel(
+      this.tournament.isActive()
+        ? this.tournament.getRoundInfo().isFinal
+          ? '¡Nuevo Torneo!'
+          : `Siguiente Ronda (${this.tournament.getRoundInfo().current + 1}/${this.tournament.getRoundInfo().total})`
+        : '¡Revancha!'
+    );
     this.uiManager.setPauseVisible(false);
 
     const nextMap = createScaledFarmMap(
@@ -435,6 +462,7 @@ export class GameApp {
   }
 
   private returnToMainMenu(): void {
+    this.tournament.stopTournament();
     if (this.onlineActive) {
       this.onlineClient.leaveRoom();
       this.onlineActive = false;
@@ -488,6 +516,35 @@ export class GameApp {
       mesh.position.set(item.x, item.y + Math.sin(snap.elapsedTime * 4 + item.x) * 0.22, item.z);
       mesh.rotation.y = snap.elapsedTime * 2.2;
     }
+
+    // Zorros invasores en modo cooperativo Defiende tu granja
+    const liveFoxIds = new Set<string>();
+    for (const fox of snap.foxes) {
+      liveFoxIds.add(fox.id);
+      let mesh = this.foxMeshes.get(fox.id);
+      if (!mesh) {
+        const geo = new THREE.PlaneGeometry(2.6, 2.6);
+        const mat = new THREE.MeshBasicMaterial({
+          map: createFoxSpriteTexture(),
+          transparent: true,
+          alphaTest: 0.25,
+          side: THREE.DoubleSide,
+        });
+        mesh = new THREE.Mesh(geo, mat);
+        this.foxMeshes.set(fox.id, mesh);
+        this.scene.add(mesh);
+      }
+      const hop = Math.abs(Math.sin(snap.elapsedTime * 11 + fox.position.x)) * 0.26;
+      mesh.position.set(fox.position.x, fox.position.y + 1.15 + hop, fox.position.z);
+    }
+    for (const [id, mesh] of this.foxMeshes.entries()) {
+      if (!liveFoxIds.has(id)) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        this.foxMeshes.delete(id);
+      }
+    }
   }
 
   public start(): void {
@@ -502,6 +559,13 @@ export class GameApp {
         void this.onlineClient.rematch();
       }
       return;
+    }
+    if (this.tournament.isActive()) {
+      const nextCfg = this.tournament.advanceToNextRound();
+      if (nextCfg) {
+        this.launchConfiguredMatch(nextCfg);
+        return;
+      }
     }
     if (this.lastLaunchConfig) {
       this.launchConfiguredMatch(this.lastLaunchConfig);
@@ -598,6 +662,10 @@ export class GameApp {
       (this.scene.background as THREE.Color).setHex(this.baseBgHex);
     }
 
+    for (const mesh of this.foxMeshes.values()) {
+      mesh.quaternion.copy(camQuat);
+    }
+
     this.farm.updateVisuals(
       snap.elapsedTime,
       snap.windmillAngle,
@@ -673,13 +741,32 @@ export class GameApp {
     this.diagTimer += frameDt;
     if (this.diagTimer >= 0.12 && !this.inMenu) {
       this.diagTimer = 0;
+      if (
+        snap.match.phase === 'finished' &&
+        this.tournament.isActive() &&
+        !this.recordedTournamentFinish
+      ) {
+        this.recordedTournamentFinish = true;
+        const standings = this.tournament.recordRoundResults(snap.players);
+        const info = this.tournament.getRoundInfo();
+        const top3 = standings
+          .slice(0, 3)
+          .map((s, idx) => `${idx + 1}. ${s.name} (${s.points} pts)`)
+          .join(' · ');
+        this.uiManager.showNarratorSubtitle(
+          info.isFinal
+            ? `¡Campeón del Torneo: ${standings[0]?.name ?? ''}! (${top3})`
+            : `Torneo Ronda ${info.current}/${info.total}: ${top3}`
+        );
+      }
       this.uiManager.updateMatchHud(
         snap.match,
         snap.players,
         this.activeMap,
         snap.chickens,
         this.onlineActive ? this.onlineLocalPlayerId : null,
-        this.onlineActive && this.onlineIsSpectator
+        this.onlineActive && this.onlineIsSpectator,
+        this.tournament.isActive() ? this.tournament.getRoundInfo() : undefined
       );
       this.uiManager.updateDiagnostics({
         fps: this.smoothFps,

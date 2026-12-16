@@ -8,7 +8,8 @@ export type GameModeId =
   | 'big-heist'
   | 'golden-chicken'
   | 'chicken-race'
-  | 'explosive-chicken';
+  | 'explosive-chicken'
+  | 'defend-farm';
 export type ScenarioId = 'la-granja' | 'granja-congelada';
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type WeatherKind = 'clear' | 'rain' | 'snow';
@@ -267,6 +268,16 @@ export interface MatchAward {
   readonly detail: string;
 }
 
+export interface FoxState {
+  readonly id: string;
+  position: Vec3;
+  prevPosition: Vec3;
+  velocity: Vec3;
+  yaw: number;
+  state: 'approach' | 'flee';
+  scaredTimer: number;
+}
+
 export interface MatchState {
   mode: GameModeId;
   scenarioId: ScenarioId;
@@ -279,6 +290,8 @@ export interface MatchState {
   winnerIds: string[];
   awards: MatchAward[];
   activeEvent: ActiveRandomEvent | null;
+  foxWave: number;
+  foxesRepelled: number;
 }
 
 export interface BoxCollider {
@@ -401,5 +414,6 @@ export interface SimulationSnapshot {
   readonly players: readonly PlayerState[];
   readonly chickens: readonly ChickenState[];
   readonly items: readonly WorldItem[];
+  readonly foxes: readonly FoxState[];
   readonly metrics: SimulationMetrics;
 }

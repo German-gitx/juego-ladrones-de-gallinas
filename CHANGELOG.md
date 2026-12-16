@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.6.0] - 2026-12-16
+### Gran Torneo, Modo Cooperativo Defiende tu Granja y Corrección de Build en Render
+- **Modo Cooperativo *Defiende tu granja* (`defend-farm`):** Corral compartido para todos los jugadores, oleadas progresivas de **zorros invasores** con sprite cartoon 2.5D, repulsión con dash (`F`) o carrera (+2 pts cooperativos) y rescate de gallinas.
+- **Gran Torneo (`TournamentController`):** Botón en Menú Principal + modal de configuración (3 o 5 rondas, 4 a 12 participantes), rotación automática de modalidades y escenarios, tabla acumulativa por posición y botón de avance de ronda.
+- **Corrección de despliegue en Render (`render.yaml`):** Actualizado `buildCommand` a `npm install --include=dev && npm run build` para garantizar que `typescript`, `vite`, `@types/node` y `@types/three` se instalen aunque `NODE_ENV=production` esté activo, y excluidos `*.test.ts` de `tsc -b`.
+- **Pruebas:** Ampliadas a **26/26 pruebas unitarias** (`SimulationWorld.test.ts` + `RoomManager.test.ts`).
+
 ## [0.5.0] - 2026-12-16
 ### Eventos Aleatorios, 11 Objetos Cómicos y 12 Personajes Jugables
 - **Los 12 personajes jugables completos:** Incorporados **Merlín** (*Truco de Intercambio*), **Tornillo** (*Propulsor Turbo*), **Barbanegra** (*Garfio Ladrón*), **Zork** (*Rayo Tractor*), **Bruno** (*Aullido Feroz*), **Don Clodomiro** (*Disfraz Emplumado* que evita asustar gallinas), **Profesor Cacareo** (*Señuelo Sonoro*) y **Doña Paca** (*Escudo de Mandil*), cada uno con sprite cartoon 2.5D original, habilidad y selección en 1 clic (offline y online).

@@ -13,6 +13,7 @@ import type {
   ChickenState,
   ChickenType,
   EventProfile,
+  FoxState,
   GameModeId,
   ItemKind,
   MatchAward,
@@ -273,6 +274,8 @@ export function createSimulationWorld(
   let nextChickenCounter = 100;
   let respawnChickenTimer = 0;
   let nextEventTimer = 18;
+  let foxWaveTimer = 0;
+  let nextFoxCounter = 1;
   let savedCorralsBeforeSwap = new Map<string, string>();
 
   let lastStepTimeMs = 0;
@@ -282,6 +285,7 @@ export function createSimulationWorld(
   const players: PlayerState[] = [];
   const chickens: ChickenState[] = [];
   const items: WorldItem[] = [];
+  const foxes: FoxState[] = [];
   const inputs = new Map<string, PlayerInput>();
   const prevJumpPressed = new Map<string, boolean>();
   const botAI = new BotAIController();
@@ -298,6 +302,8 @@ export function createSimulationWorld(
     winnerIds: [],
     awards: [],
     activeEvent: null,
+    foxWave: 0,
+    foxesRepelled: 0,
   };
 
   function createPlayerEntity(
@@ -429,9 +435,12 @@ export function createSimulationWorld(
     players.length = 0;
     chickens.length = 0;
     items.length = 0;
+    foxes.length = 0;
     inputs.clear();
     prevJumpPressed.clear();
     botAI.reset();
+    foxWaveTimer = 3.0;
+    nextFoxCounter = 1;
 
     const modeDef = getGameModeDefinition(options.mode);
     match.mode = options.mode;
@@ -445,12 +454,15 @@ export function createSimulationWorld(
     match.winnerIds = [];
     match.awards = [];
     match.activeEvent = null;
+    match.foxWave = options.mode === 'defend-farm' ? 1 : 0;
+    match.foxesRepelled = 0;
     savedCorralsBeforeSwap.clear();
     nextEventTimer = Math.min(20, EVENT_PROFILE_INTERVALS[options.eventProfile] * 0.65);
 
     const totalParticipants = options.enableBots ? clamp(options.participantCount, 2, 12) : 1;
     const usesTeams = modeDef.usesTeams;
-    const teams = clamp(options.teamCount, 2, Math.min(4, map.corrals.length));
+    const isCoop = options.mode === 'defend-farm';
+    const teams = isCoop ? 1 : clamp(options.teamCount, 2, Math.max(2, Math.min(4, map.corrals.length)));
 
     if (usesTeams) {
       for (let t = 0; t < teams; t++) {
@@ -548,9 +560,18 @@ export function createSimulationWorld(
       const spawn = map.ambientChickens[i]!;
       const motherId = spawn.type === 'chick' ? map.ambientChickens[0]!.id : null;
       const isExplosive = options.mode === 'explosive-chicken' && i === 0;
-      chickens.push(
-        spawnChickenEntity(spawn.id, spawn.type, spawn.x, spawn.z, spawn.yaw, motherId, isExplosive)
-      );
+      const ch = spawnChickenEntity(spawn.id, spawn.type, spawn.x, spawn.z, spawn.yaw, motherId, isExplosive);
+      // En Defiende tu granja, 4 gallinas comienzan resguardadas en el corral compartido
+      if (isCoop && i < 4 && map.corrals[0]) {
+        const home = map.corrals[0]!;
+        ch.corralId = home.id;
+        ch.aiState = 'penned';
+        ch.homeX = home.centerX;
+        ch.homeZ = home.centerZ;
+        ch.position.x = home.centerX + (rng() * 2 - 1) * 2.2;
+        ch.position.z = home.centerZ + (rng() * 2 - 1) * 2.2;
+      }
+      chickens.push(ch);
     }
 
     ITEM_SPAWN_POINTS.forEach((pt, idx) => {
@@ -986,6 +1007,112 @@ export function createSimulationWorld(
     nextEventTimer -= dt;
     if (nextEventTimer <= 0) {
       activateRandomEvent();
+    }
+  }
+
+  function spawnFoxWave(waveNum: number): void {
+    const count = Math.min(6, 1 + waveNum);
+    const edge = map.halfSize - 5;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + rng() * 0.5;
+      const fx = Math.cos(angle) * edge;
+      const fz = Math.sin(angle) * edge;
+      const s = sampleSurface(map, fx, fz, 2);
+      foxes.push({
+        id: `fox-${nextFoxCounter++}`,
+        position: vec3(fx, s.groundY, fz),
+        prevPosition: vec3(fx, s.groundY, fz),
+        velocity: vec3(0, 0, 0),
+        yaw: Math.atan2(-fx, -fz),
+        state: 'approach',
+        scaredTimer: 0,
+      });
+    }
+  }
+
+  function stepFoxWaves(dt: number): void {
+    if (match.mode !== 'defend-farm' || !isScoringAllowed()) return;
+    const sharedCorral = map.corrals[0];
+    if (!sharedCorral) return;
+
+    foxWaveTimer -= dt;
+    if (foxWaveTimer <= 0 && foxes.length < 7) {
+      if (match.foxWave === 0) match.foxWave = 1;
+      spawnFoxWave(match.foxWave);
+      match.foxWave += 1;
+      foxWaveTimer = 22.0;
+    }
+
+    const baseSpeed = Math.min(8.5, 4.8 + match.foxWave * 0.45);
+    for (let i = foxes.length - 1; i >= 0; i--) {
+      const fox = foxes[i]!;
+      copyVec3(fox.prevPosition, fox.position);
+
+      if (fox.state === 'flee') {
+        fox.scaredTimer -= dt;
+        fox.position.x += fox.velocity.x * dt;
+        fox.position.z += fox.velocity.z * dt;
+        const s = sampleSurface(map, fox.position.x, fox.position.z, fox.position.y + 1);
+        fox.position.y = s.groundY;
+        if (fox.scaredTimer <= 0 || Math.hypot(fox.position.x, fox.position.z) > map.halfSize + 4) {
+          foxes.splice(i, 1);
+        }
+        continue;
+      }
+
+      // Acercarse al corral compartido
+      const dx = sharedCorral.centerX - fox.position.x;
+      const dz = sharedCorral.centerZ - fox.position.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      fox.velocity.x = (dx / dist) * baseSpeed;
+      fox.velocity.z = (dz / dist) * baseSpeed;
+      fox.yaw = Math.atan2(fox.velocity.x, fox.velocity.z);
+      fox.position.x += fox.velocity.x * dt;
+      fox.position.z += fox.velocity.z * dt;
+      const s = sampleSurface(map, fox.position.x, fox.position.z, fox.position.y + 1);
+      fox.position.y = s.groundY;
+
+      // ¿Algún jugador espanta al zorro con dash/habilidad o corriendo cerca?
+      let repelledBy: PlayerState | null = null;
+      for (const p of players) {
+        const pd = dist2D(p.position.x, p.position.z, fox.position.x, fox.position.z);
+        const repelling = p.dashTimer > 0 || p.pushTimer > 0 || p.speedRatio > 0.72;
+        if (pd < (p.dashTimer > 0 ? 4.0 : 2.3) && repelling) {
+          repelledBy = p;
+          break;
+        }
+      }
+      if (repelledBy) {
+        fox.state = 'flee';
+        fox.scaredTimer = 2.6;
+        const rx = fox.position.x - repelledBy.position.x;
+        const rz = fox.position.z - repelledBy.position.z;
+        const rLen = Math.hypot(rx, rz) || 1;
+        fox.velocity.x = (rx / rLen) * 14.5;
+        fox.velocity.z = (rz / rLen) * 14.5;
+        fox.yaw = Math.atan2(fox.velocity.x, fox.velocity.z);
+        match.foxesRepelled += 1;
+        addPoints(repelledBy, 2);
+        repelledBy.stats.pushes += 1;
+        repelledBy.lastImpactTick = tick;
+        continue;
+      }
+
+      // Si el zorro llega al corral, asusta una gallina guardada hacia el campo
+      if (dist < 4.8) {
+        const penned = chickens.find((c) => c.corralId === sharedCorral.id);
+        if (penned) {
+          penned.corralId = null;
+          penned.aiState = 'panic';
+          penned.velocity.x = (rng() * 2 - 1) * 11;
+          penned.velocity.z = (rng() * 2 - 1) * 11;
+          penned.velocity.y = 5.5;
+        }
+        fox.state = 'flee';
+        fox.scaredTimer = 2.4;
+        fox.velocity.x = -(dx / dist) * 12;
+        fox.velocity.z = -(dz / dist) * 12;
+      }
     }
   }
 
@@ -1564,6 +1691,7 @@ export function createSimulationWorld(
     stepItems(dt);
     stepModeSpecialRules(dt);
     stepRandomEvents(dt);
+    stepFoxWaves(dt);
     const p1 = performance.now();
     lastPhysicsTimeMs = p1 - p0;
 
@@ -1632,6 +1760,7 @@ export function createSimulationWorld(
         players,
         chickens,
         items,
+        foxes,
         metrics: {
           tick,
           stepTimeMs: lastStepTimeMs,

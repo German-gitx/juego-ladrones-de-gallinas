@@ -77,6 +77,7 @@ export class MenuFlowController {
   private readonly introOverlay = document.getElementById('intro-overlay')!;
   private readonly mainMenu = document.getElementById('main-menu')!;
   private readonly wizardModal = document.getElementById('wizard-modal')!;
+  private readonly tournamentModal = document.getElementById('tournament-modal')!;
   private readonly howtoModal = document.getElementById('howto-modal')!;
   private readonly hudRoot = document.getElementById('hud-root')!;
 
@@ -100,7 +101,14 @@ export class MenuFlowController {
   constructor(
     private readonly onStartMatch: (config: MatchLaunchConfig) => void,
     private readonly onOpenSettings: () => void,
-    private readonly onOpenOnline: (prefillCode?: string) => void
+    private readonly onOpenOnline: (prefillCode?: string) => void,
+    private readonly onStartTournament: (cfg: {
+      totalRounds: number;
+      participantCount: number;
+      botDifficulty: BotDifficulty;
+      playerCharacterId: CharacterId;
+      playerName: string;
+    }) => void
   ) {
     this.buildSelectorCards();
     this.syncWizardFromPrefs();
@@ -130,6 +138,7 @@ export class MenuFlowController {
     this.stopIntro();
     this.mainMenu.classList.add('hidden');
     this.wizardModal.classList.add('hidden');
+    this.tournamentModal.classList.add('hidden');
     this.howtoModal.classList.add('hidden');
     this.hudRoot.classList.remove('hidden');
   }
@@ -138,6 +147,7 @@ export class MenuFlowController {
     this.stopIntro();
     this.hudRoot.classList.add('hidden');
     this.wizardModal.classList.add('hidden');
+    this.tournamentModal.classList.add('hidden');
     this.howtoModal.classList.add('hidden');
     this.mainMenu.classList.remove('hidden');
   }
@@ -241,6 +251,7 @@ export class MenuFlowController {
     this.stopIntro();
     this.mainMenu.classList.add('hidden');
     this.wizardModal.classList.add('hidden');
+    this.tournamentModal.classList.add('hidden');
     this.howtoModal.classList.add('hidden');
     this.hudRoot.classList.remove('hidden');
     this.onStartMatch(cfg);
@@ -296,6 +307,28 @@ export class MenuFlowController {
 
     document.getElementById('menu-btn-online')?.addEventListener('click', () => {
       this.onOpenOnline();
+    });
+
+    document.getElementById('menu-btn-tournament')?.addEventListener('click', () => {
+      this.tournamentModal.classList.remove('hidden');
+    });
+
+    document.getElementById('tourney-btn-cancel')?.addEventListener('click', () => {
+      this.tournamentModal.classList.add('hidden');
+    });
+
+    document.getElementById('tourney-btn-start')?.addEventListener('click', () => {
+      const rounds = Number((document.getElementById('tourney-rounds') as HTMLSelectElement).value) || 3;
+      const participants = Number((document.getElementById('tourney-participants') as HTMLSelectElement).value) || 4;
+      const diff = (document.getElementById('tourney-difficulty') as HTMLSelectElement).value as BotDifficulty;
+      this.enterMatchHud();
+      this.onStartTournament({
+        totalRounds: rounds,
+        participantCount: participants,
+        botDifficulty: diff,
+        playerCharacterId: this.prefs.playerCharacterId,
+        playerName: this.prefs.playerName || 'Pancho',
+      });
     });
 
     document.getElementById('howto-btn-close')?.addEventListener('click', () => {

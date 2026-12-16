@@ -526,4 +526,39 @@ describe('SimulationWorld (headless 60Hz)', () => {
     expect(pPlayer.shieldTimer).toBeGreaterThan(4);
     expect(pPlayer.instability).toBeLessThan(35);
   });
+
+  it('valida modo cooperativo Defiende tu granja con oleadas de zorros y corral compartido', () => {
+    const coopMap = createScaledFarmMap(4, 'defend-farm', 'la-granja');
+    expect(coopMap.corrals).toHaveLength(1);
+
+    const world = createSimulationWorld(coopMap, {
+      enableBots: true,
+      participantCount: 4,
+      countdownSec: 0,
+      matchDurationSec: 120,
+      mode: 'defend-farm',
+      eventProfile: 'off',
+    });
+
+    // Avanzar 4 segundos para que aparezca la primera oleada de zorros
+    for (let i = 0; i < 60 * 4; i++) {
+      world.stepFixed();
+    }
+
+    const snap = world.getSnapshot();
+    expect(snap.players.every((p) => p.teamId === 0)).toBe(true);
+    expect(snap.foxes.length).toBeGreaterThanOrEqual(2);
+
+    // El jugador embiste (dash) cerca del primer zorro para espantarlo y sumar +2 pts
+    const fox = snap.foxes[0]!;
+    const p = world.getPrimaryPlayer();
+    p.position.x = fox.position.x + 1.2;
+    p.position.z = fox.position.z;
+    world.setPlayerInput(p.id, { ...createEmptyInput(), push: true });
+    world.stepFixed();
+
+    expect(fox.state).toBe('flee');
+    expect(world.getSnapshot().match.foxesRepelled).toBeGreaterThanOrEqual(1);
+    expect(p.score).toBeGreaterThanOrEqual(2);
+  });
 });

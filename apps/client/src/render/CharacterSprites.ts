@@ -361,3 +361,100 @@ export function createRivalSpriteTexture(
   charTexCache.set(key, tex);
   return tex;
 }
+
+/**
+ * Sprite cartoon 2D para los zorros invasores del modo cooperativo Defiende tu granja.
+ */
+export function createFoxSpriteTexture(): THREE.CanvasTexture {
+  const key = '__fox_cartoon_sprite';
+  const cached = charTexCache.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const ink = '#28150c';
+
+  const drawOutlined = (fill: string, fn: () => void, lw = 10): void => {
+    ctx.beginPath();
+    fn();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = ink;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  };
+
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.save();
+  ctx.translate(256, 290);
+
+  // Cola esponjosa naranja con punta blanca
+  drawOutlined('#e86a17', () => {
+    ctx.ellipse(-118, 12, 74, 38, -0.35, 0, Math.PI * 2);
+  });
+  drawOutlined('#fff7e6', () => {
+    ctx.ellipse(-164, -8, 30, 22, -0.35, 0, Math.PI * 2);
+  }, 7);
+
+  // Patas
+  for (const lx of [-54, -14, 34, 68]) {
+    drawOutlined('#2b1e16', () => {
+      ctx.roundRect(lx - 14, 48, 28, 66, 12);
+    }, 8);
+  }
+
+  // Cuerpo naranja
+  drawOutlined('#f07822', () => {
+    ctx.ellipse(4, 24, 96, 56, 0, 0, Math.PI * 2);
+  });
+  drawOutlined('#fff4dd', () => {
+    ctx.ellipse(48, 40, 42, 26, 0.2, 0, Math.PI * 2);
+  }, 6);
+
+  // Orejas puntiagudas
+  for (const [ex, ey] of [
+    [42, -92],
+    [104, -88],
+  ] as const) {
+    drawOutlined('#f07822', () => {
+      ctx.moveTo(ex - 22, ey + 42);
+      ctx.lineTo(ex, ey - 28);
+      ctx.lineTo(ex + 22, ey + 42);
+      ctx.closePath();
+    }, 8);
+  }
+
+  // Cabeza y hocico travieso
+  drawOutlined('#f07822', () => {
+    ctx.ellipse(76, -34, 62, 50, 0, 0, Math.PI * 2);
+  });
+  drawOutlined('#fff4dd', () => {
+    ctx.ellipse(122, -18, 34, 22, 0.1, 0, Math.PI * 2);
+  }, 7);
+  drawOutlined('#1b1410', () => {
+    ctx.arc(150, -22, 11, 0, Math.PI * 2);
+  }, 4);
+
+  // Ojo pícaro
+  drawOutlined('#ffeaa7', () => {
+    ctx.ellipse(92, -46, 13, 15, 0, 0, Math.PI * 2);
+  }, 5);
+  ctx.fillStyle = '#181a24';
+  ctx.beginPath();
+  ctx.arc(96, -46, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  charTexCache.set(key, tex);
+  return tex;
+}

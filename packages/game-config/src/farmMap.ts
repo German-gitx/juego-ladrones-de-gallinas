@@ -505,7 +505,7 @@ export function createScaledFarmMap(
   const isFrozen = scenarioId === 'granja-congelada';
 
   // Caso clásico de 4 o menos participantes en La Granja o Granja Congelada
-  if (count <= 4 && mode !== 'team-war') {
+  if (count <= 4 && mode !== 'team-war' && mode !== 'defend-farm') {
     const corrals = CORRALS.slice(0, count);
     const chickenTarget = count <= 2 ? 6 : 12;
     const chickens = DEFAULT_FARM_CONFIG.ambientChickens.slice(0, chickenTarget);
@@ -525,7 +525,12 @@ export function createScaledFarmMap(
   // Escalado progresivo del área jugable para 5..12 participantes (o equipos)
   const halfSize =
     count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
-  const corralCount = mode === 'team-war' ? Math.max(2, Math.min(4, teamCount)) : count;
+  const corralCount =
+    mode === 'defend-farm'
+      ? 1
+      : mode === 'team-war'
+        ? Math.max(2, Math.min(4, teamCount))
+        : count;
   const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
   const rng = createSeededRng(seed + count * 31 + corralCount * 17);
 

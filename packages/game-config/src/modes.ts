@@ -82,6 +82,16 @@ export const GAME_MODES: readonly GameModeDefinition[] = [
     defaultTargetScore: 0,
     allowCorralSteal: false,
   },
+  {
+    id: 'defend-farm',
+    name: 'Defiende tu granja',
+    shortDesc: 'Cooperativo: protejan juntos un corral compartido ante oleadas de zorros embistiéndolos (F).',
+    minPlayers: 1,
+    maxPlayers: 12,
+    usesTeams: true,
+    defaultTargetScore: 0,
+    allowCorralSteal: false,
+  },
 ];
 
 export const SCENARIOS: readonly ScenarioDefinition[] = [

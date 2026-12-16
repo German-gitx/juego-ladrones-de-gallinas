@@ -49,9 +49,12 @@
 
             <button type="button" class="menu-hero-btn btn-setup" id="menu-btn-setup">
               <strong>Configurar partida</strong>
-              <small>2 a 12 jugadores · 12 personajes · 6 modalidades</small>
+              <small>2 a 12 jugadores · 12 personajes · 7 modalidades</small>
             </button>
 
+            <button type="button" class="menu-sub-btn btn-warn" id="menu-btn-tournament">
+              Gran Torneo
+            </button>
             <button type="button" class="menu-sub-btn" id="menu-btn-howto">Cómo jugar</button>
             <button type="button" class="menu-sub-btn" id="menu-btn-settings">Configuración</button>
             <button type="button" class="menu-sub-btn" id="menu-btn-replay-intro">Ver intro</button>
@@ -235,6 +238,7 @@
                     <option value="golden-chicken">La gallina de oro</option>
                     <option value="chicken-race">Carrera de gallinas</option>
                     <option value="explosive-chicken">Gallina explosiva</option>
+                    <option value="defend-farm">Defiende tu granja (Coop)</option>
                   </select>
                 </label>
                 <label class="setting-row">
@@ -335,6 +339,52 @@
                 ¡Iniciar partida!
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Gran Torneo (Secuencia de rondas con tabla acumulativa) -->
+      <div class="modal-backdrop hidden" id="tournament-modal" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-title-bar">
+            <h2>Gran Torneo</h2>
+            <span class="version-tag">Copa de la Granja</span>
+          </div>
+          <div class="settings-section">
+            <label class="setting-row">
+              <span>Número de rondas</span>
+              <select class="cartoon-select" id="tourney-rounds">
+                <option value="3" selected>3 rondas (Rápido)</option>
+                <option value="5">5 rondas (Copa completa)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Participantes</span>
+              <select class="cartoon-select" id="tourney-participants">
+                <option value="4" selected>4 jugadores</option>
+                <option value="6">6 jugadores</option>
+                <option value="8">8 jugadores</option>
+                <option value="12">12 jugadores</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Dificultad de bots</span>
+              <select class="cartoon-select" id="tourney-difficulty">
+                <option value="easy">Fácil</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Difícil</option>
+                <option value="expert">Experto</option>
+              </select>
+            </label>
+          </div>
+          <p class="lobby-meta">
+            Rota automáticamente entre modalidades (Todos contra todos, El gran robo, La gallina de oro, Gallina explosiva y Carrera) y entre La Granja y Granja Congelada.
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="cartoon-btn" id="tourney-btn-cancel">Volver</button>
+            <button type="button" class="cartoon-btn btn-primary" id="tourney-btn-start">
+              ¡Iniciar Torneo!
+            </button>
           </div>
         </div>
       </div>
@@ -465,7 +515,7 @@
         <div class="modal-card">
           <div class="modal-title-bar">
             <h2>Configuración</h2>
-            <span class="version-tag">v0.5.0</span>
+            <span class="version-tag">v0.6.0</span>
           </div>
 
           <div class="settings-section">

@@ -219,6 +219,10 @@ export class UIManager {
     this.btnRematch.classList.toggle('hidden', !visible);
   }
 
+  public setRematchLabel(label: string): void {
+    this.btnRematch.textContent = label;
+  }
+
   public updateCameraModeLabel(mode: CameraMode): void {
     const label = CAMERA_MODE_LABELS[mode];
     this.btnCameraMode.textContent = label;
@@ -246,7 +250,8 @@ export class UIManager {
     map: FarmMapConfig,
     chickens: readonly ChickenState[],
     localPlayerId?: string | null,
-    isSpectator = false
+    isSpectator = false,
+    tournamentRound?: { current: number; total: number; isFinal: boolean }
   ): void {
     const primary =
       (localPlayerId ? players.find((p) => p.id === localPlayerId) : undefined) ?? players[0]!;
@@ -293,7 +298,16 @@ export class UIManager {
 
     const charCfg = CHARACTER_CONFIGS[primary.characterId];
     const cd = Math.ceil(primary.abilityCooldown);
-    this.modeChip.textContent = `${modeDef.name}${players.length > 4 ? ` · ${players.length}J` : ''}`;
+    const tourneyPrefix = tournamentRound
+      ? `Torneo R${tournamentRound.current}/${tournamentRound.total} · `
+      : '';
+    const coopSuffix =
+      match.mode === 'defend-farm'
+        ? ` · Oleada ${Math.max(1, match.foxWave)} (${match.foxesRepelled} zorros)`
+        : players.length > 4
+          ? ` · ${players.length}J`
+          : '';
+    this.modeChip.textContent = `${tourneyPrefix}${modeDef.name}${coopSuffix}`;
     if (isSpectator) {
       this.abilityChip.textContent = 'Modo Espectador';
       this.instabChip.textContent = 'Vista panorámica (V)';

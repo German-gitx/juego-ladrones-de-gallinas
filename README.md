@@ -36,7 +36,7 @@ El repositorio incluye [`render.yaml`](./render.yaml) para desplegar **el juego 
 2. Si usas **Blueprint**, Render leerá automáticamente `render.yaml`.
 3. Si lo creas manualmente como **Web Service**, usa:
    - **Runtime:** `Node`
-   - **Build Command:** `npm install && npm run build`
+   - **Build Command:** `npm install --include=dev && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/health`
 4. Una vez desplegado, abre la URL `https://<tu-servicio>.onrender.com` y comparte los enlaces de invitación (`?room=CODIGO`) con tus amigos.
