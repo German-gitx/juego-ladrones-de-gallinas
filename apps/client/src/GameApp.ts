@@ -253,6 +253,52 @@ export class GameApp {
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
 
+    void this.initAccessFlow();
+  }
+
+  private async initAccessFlow(): Promise<void> {
+    const roomParam = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
+    const { hostAuthRequired, authenticated } = await this.onlineClient.checkHostAuth();
+
+    if (hostAuthRequired && !authenticated) {
+      if (roomParam) {
+        // Invitado con enlace ?room=CODIGO: acceso restringido únicamente a esa sala
+        const prefs = this.menuFlow.getPreferences();
+        this.onlineLobbyUI.open('Invitado', prefs.playerCharacterId, roomParam, true);
+        return;
+      }
+
+      // Acceso bloqueado hasta ingresar la contraseña de anfitrión (HOST_PASSWORD)
+      const gateModal = document.getElementById('host-gate-modal')!;
+      const pwdInput = document.getElementById('host-password-input') as HTMLInputElement;
+      const loginBtn = document.getElementById('host-login-btn') as HTMLButtonElement;
+      const errEl = document.getElementById('host-auth-error')!;
+      gateModal.classList.remove('hidden');
+
+      const attemptLogin = async (): Promise<void> => {
+        errEl.classList.add('hidden');
+        loginBtn.disabled = true;
+        const res = await this.onlineClient.loginAsHost(pwdInput.value);
+        loginBtn.disabled = false;
+        if (!res.ok) {
+          errEl.textContent = res.error ?? 'Contraseña incorrecta.';
+          errEl.classList.remove('hidden');
+          pwdInput.focus();
+          return;
+        }
+        pwdInput.value = '';
+        gateModal.classList.add('hidden');
+        this.menuFlow.startInitialScreen();
+      };
+
+      loginBtn.addEventListener('click', () => void attemptLogin());
+      pwdInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') void attemptLogin();
+      });
+      pwdInput.focus();
+      return;
+    }
+
     this.menuFlow.startInitialScreen();
   }
 
@@ -472,6 +518,12 @@ export class GameApp {
     }
     this.inMenu = true;
     this.inputManager.clearAllInputs();
+    if (this.onlineLobbyUI.isGuestInviteOnly()) {
+      const roomParam = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
+      document.getElementById('hud-root')?.classList.add('hidden');
+      this.onlineLobbyUI.open('Invitado', this.menuFlow.getPreferences().playerCharacterId, roomParam, true);
+      return;
+    }
     this.menuFlow.showMainMenu();
   }
 

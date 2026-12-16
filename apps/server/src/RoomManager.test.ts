@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RoomManager } from './RoomManager.js';
+import {
+  parseCookieValue,
+  signHostToken,
+  verifyHostPassword,
+  verifyHostToken,
+} from './hostAuth.js';
 
 describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
   it('crea sala privada con código de 6 caracteres, PIN opcional y anfitrión', () => {
@@ -151,5 +157,22 @@ describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
     const snap = mgr.stepRoom(room, 1 / 60);
     expect(snap).not.toBeNull();
     expect(snap?.players[0]?.id).toBe(created.localPlayerId);
+  });
+
+  it('valida contraseña de anfitrión (HOST_PASSWORD) y tokens firmados HMAC', () => {
+    const secret = 'mi-clave-secreta-2026';
+    expect(verifyHostPassword('mi-clave-secreta-2026', secret)).toBe(true);
+    expect(verifyHostPassword('incorrecta', secret)).toBe(false);
+
+    const now = 1_700_000_000_000;
+    const token = signHostToken(secret, now);
+    expect(verifyHostToken(token, secret, now + 5000)).toBe(true);
+    expect(verifyHostToken(`${token}tampered`, secret, now + 5000)).toBe(false);
+    // Token expirado (>12h)
+    expect(verifyHostToken(token, secret, now + 13 * 60 * 60 * 1000)).toBe(false);
+
+    expect(parseCookieValue(`foo=1; ch_host_auth=${encodeURIComponent(token)}; bar=2`, 'ch_host_auth')).toBe(
+      token
+    );
   });
 });

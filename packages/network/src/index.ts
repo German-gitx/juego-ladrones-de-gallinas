@@ -56,6 +56,7 @@ export interface CreateRoomPayload {
   readonly name: string;
   readonly characterId: CharacterId;
   readonly pin?: string;
+  readonly hostToken?: string;
   readonly config?: Partial<RoomConfig>;
 }
 

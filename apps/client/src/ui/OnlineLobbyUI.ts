@@ -8,6 +8,8 @@ export class OnlineLobbyUI {
   private readonly statusMsg = document.getElementById('online-status-msg')!;
   private readonly connectView = document.getElementById('online-connect-view')!;
   private readonly lobbyView = document.getElementById('online-lobby-view')!;
+  private readonly createPanel = document.getElementById('online-create-panel')!;
+  private readonly splitGrid = document.getElementById('online-split-grid')!;
 
   private readonly inputName = document.getElementById('online-player-name') as HTMLInputElement;
   private readonly selectChar = document.getElementById('online-player-char') as HTMLSelectElement;
@@ -36,18 +38,36 @@ export class OnlineLobbyUI {
 
   private localReady = false;
   private activeCode = '';
+  private guestInviteOnly = false;
 
   constructor(private readonly client: OnlineClient) {
     this.bindEvents();
   }
 
-  public open(defaultName: string, defaultChar: CharacterId, prefillCode?: string): void {
-    this.inputName.value = defaultName || 'Pancho';
+  public isGuestInviteOnly(): boolean {
+    return this.guestInviteOnly;
+  }
+
+  public open(
+    defaultName: string,
+    defaultChar: CharacterId,
+    prefillCode?: string,
+    guestInviteOnly = false
+  ): void {
+    this.guestInviteOnly = guestInviteOnly;
+    this.inputName.value = defaultName || (guestInviteOnly ? 'Invitado' : 'Pancho');
     this.selectChar.value = defaultChar;
     if (prefillCode) {
       this.inputJoinCode.value = prefillCode.toUpperCase();
     }
+    this.inputJoinCode.readOnly = guestInviteOnly;
+    this.createPanel.classList.toggle('hidden', guestInviteOnly);
+    this.splitGrid.style.gridTemplateColumns = guestInviteOnly ? '1fr' : '';
+    this.btnClose.classList.toggle('hidden', guestInviteOnly);
     this.clearStatus();
+    if (guestInviteOnly && prefillCode) {
+      this.showMessage(`Invitación a la sala ${prefillCode.toUpperCase()}. Elige tu nombre y personaje para entrar.`, true);
+    }
     this.showConnectView();
     this.modal.classList.remove('hidden');
   }

@@ -20,6 +20,7 @@ export interface OnlineClientCallbacks {
 }
 
 const SESSION_KEY = 'chicken_heist_online_session_v1';
+const HOST_TOKEN_KEY = 'chicken_heist_host_token_v1';
 
 interface StoredSession {
   code: string;
@@ -47,6 +48,68 @@ export class OnlineClient {
     return window.location.origin;
   }
 
+  private getStoredHostToken(): string | undefined {
+    try {
+      return sessionStorage.getItem(HOST_TOKEN_KEY) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private saveHostToken(token: string): void {
+    try {
+      sessionStorage.setItem(HOST_TOKEN_KEY, token);
+    } catch {
+      // Ignorar
+    }
+  }
+
+  public async checkHostAuth(): Promise<{ hostAuthRequired: boolean; authenticated: boolean }> {
+    try {
+      const token = this.getStoredHostToken();
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(`${this.getServerUrl()}/api/auth/status`, {
+        method: 'GET',
+        credentials: 'include',
+        headers,
+      });
+      if (!res.ok) return { hostAuthRequired: false, authenticated: true };
+      const data = (await res.json()) as {
+        hostAuthRequired?: boolean;
+        authenticated?: boolean;
+      };
+      return {
+        hostAuthRequired: Boolean(data.hostAuthRequired),
+        authenticated: Boolean(data.authenticated),
+      };
+    } catch {
+      // Si el servidor online no está encendido en local, permitir juego offline normal
+      return { hostAuthRequired: false, authenticated: true };
+    }
+  }
+
+  public async loginAsHost(password: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${this.getServerUrl()}/api/auth/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; hostToken?: string };
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error ?? 'Contraseña incorrecta.' };
+      }
+      if (data.hostToken) {
+        this.saveHostToken(data.hostToken);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'No se pudo conectar con el servidor de autenticación.' };
+    }
+  }
+
   private ensureSocket(): Promise<Socket<ServerToClientEvents, ClientToServerEvents>> {
     if (this.socket?.connected) {
       return Promise.resolve(this.socket);
@@ -56,6 +119,8 @@ export class OnlineClient {
       if (!this.socket) {
         this.socket = io(this.getServerUrl(), {
           transports: ['websocket', 'polling'],
+          withCredentials: true,
+          auth: { hostToken: this.getStoredHostToken() },
           timeout: 5000,
           reconnectionAttempts: 3,
         });
@@ -160,7 +225,7 @@ export class OnlineClient {
     try {
       const sock = await this.ensureSocket();
       return await new Promise<RoomActionResult>((resolve) => {
-        sock.emit('room:create', payload, (res) => {
+        sock.emit('room:create', { ...payload, hostToken: this.getStoredHostToken() }, (res) => {
           if (res.ok && res.room) {
             this.currentRoom = res.room;
             this.localPlayerId = res.localPlayerId ?? null;

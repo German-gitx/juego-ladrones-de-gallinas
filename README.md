@@ -39,7 +39,8 @@ El repositorio incluye [`render.yaml`](./render.yaml) para desplegar **el juego 
    - **Build Command:** `npm install --include=dev && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/health`
-4. Una vez desplegado, abre la URL `https://<tu-servicio>.onrender.com` y comparte los enlaces de invitación (`?room=CODIGO`) con tus amigos.
+   - **Environment Variable (opcional recomendada):** `HOST_PASSWORD` = tu contraseña secreta de anfitrión. Cuando está configurada, solo el anfitrión puede entrar al menú principal y crear salas; los invitados abren directamente el enlace `?room=CODIGO` sin necesidad de contraseña y solo pueden unirse a esa sala.
+4. Una vez desplegado, abre la URL `https://<tu-servicio>.onrender.com`, inicia sesión como anfitrión, crea una sala y comparte el enlace de invitación (`?room=CODIGO`) con tus amigos.
 
 ### Acceso desde otro dispositivo en la red local (LAN)
 1. Ejecuta `npm run dev:lan`.

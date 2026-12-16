@@ -8,6 +8,15 @@ import type {
   ServerToClientEvents,
 } from '@chicken-heist/network';
 import { RoomManager } from './RoomManager.js';
+import {
+  getConfiguredHostPassword,
+  parseCookieValue,
+  signHostToken,
+  verifyHostPassword,
+  verifyHostToken,
+} from './hostAuth.js';
+
+const HOST_COOKIE_NAME = 'ch_host_auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -76,19 +85,125 @@ const PORT = Number(process.env.PORT ?? 3001);
 const SIM_HZ = 60;
 const SNAPSHOT_EVERY_N_TICKS = 3; // 20 Hz snapshots autoritativos
 
+function setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+}
+
+function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => {
+      raw += chunk.toString('utf8');
+      if (raw.length > 8192) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(raw || '{}') as Record<string, unknown>);
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+async function handleApiAuth(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  hostPassword: string
+): Promise<boolean> {
+  if (!pathname.startsWith('/api/auth/')) return false;
+  setCorsHeaders(req, res);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+
+  const hostAuthRequired = hostPassword.length > 0;
+  const cookieToken = parseCookieValue(req.headers.cookie, HOST_COOKIE_NAME);
+  const bearerHeader = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
+  const isAuthed =
+    !hostAuthRequired ||
+    verifyHostToken(cookieToken, hostPassword) ||
+    verifyHostToken(bearerHeader, hostPassword);
+
+  if (pathname === '/api/auth/status' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ hostAuthRequired, authenticated: isAuthed }));
+    return true;
+  }
+
+  if (pathname === '/api/auth/login' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const candidate = typeof body.password === 'string' ? body.password : '';
+    if (!verifyHostPassword(candidate, hostPassword)) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'Contraseña de anfitrión incorrecta.' }));
+      return true;
+    }
+    const token = hostAuthRequired ? signHostToken(hostPassword) : 'open';
+    const isSecure = req.headers['x-forwarded-proto'] === 'https';
+    const cookieParts = [
+      `${HOST_COOKIE_NAME}=${encodeURIComponent(token)}`,
+      'HttpOnly',
+      'SameSite=Lax',
+      'Path=/',
+      'Max-Age=43200',
+    ];
+    if (isSecure) cookieParts.push('Secure');
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Set-Cookie': cookieParts.join('; '),
+    });
+    res.end(JSON.stringify({ ok: true, hostToken: token }));
+    return true;
+  }
+
+  if (pathname === '/api/auth/logout' && req.method === 'POST') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Set-Cookie': `${HOST_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
+    });
+    res.end(JSON.stringify({ ok: true }));
+    return true;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ ok: false, error: 'Not found' }));
+  return true;
+}
+
 export function startMultiplayerServer(port = PORT): {
   httpServer: http.Server;
   io: Server<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
   close: () => Promise<void>;
 } {
+  const hostPassword = getConfiguredHostPassword();
+
   const httpServer = http.createServer((req, res) => {
+    const rawUrl = req.url ?? '/';
+    const pathname = decodeURIComponent(rawUrl.split('?')[0] ?? '/');
+    if (pathname.startsWith('/api/auth/')) {
+      void handleApiAuth(req, res, pathname, hostPassword);
+      return;
+    }
     serveStaticClient(req, res);
   });
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: {
-      origin: process.env.CORS_ORIGIN || '*',
+      origin: process.env.CORS_ORIGIN || true,
+      credentials: true,
       methods: ['GET', 'POST'],
     },
   });
@@ -98,6 +213,21 @@ export function startMultiplayerServer(port = PORT): {
 
   io.on('connection', (socket) => {
     socket.on('room:create', (payload, cb) => {
+      if (hostPassword.length > 0) {
+        const cookieToken = parseCookieValue(socket.handshake.headers.cookie, HOST_COOKIE_NAME);
+        const authToken =
+          payload.hostToken ??
+          (typeof socket.handshake.auth?.hostToken === 'string'
+            ? socket.handshake.auth.hostToken
+            : undefined);
+        if (
+          !verifyHostToken(cookieToken, hostPassword) &&
+          !verifyHostToken(authToken, hostPassword)
+        ) {
+          cb({ ok: false, error: 'Solo el anfitrión autorizado con contraseña puede crear salas.' });
+          return;
+        }
+      }
       const res = roomManager.createRoom(socket.id, payload);
       if (res.ok && res.code && res.room) {
         void socket.join(res.code);

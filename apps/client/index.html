@@ -180,6 +180,40 @@
         </div>
       </div>
 
+      <!-- Pantalla de Acceso de Anfitrión (cuando HOST_PASSWORD está configurado en el servidor) -->
+      <div class="modal-backdrop hidden" id="host-gate-modal" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-title-bar">
+            <h2>Acceso de Anfitrión</h2>
+            <span class="version-tag">Privado</span>
+          </div>
+          <p class="lobby-meta">
+            Ingresa la contraseña de anfitrión para acceder al juego y crear salas online.
+          </p>
+          <p class="online-status hidden" id="host-auth-error"></p>
+          <div class="settings-section">
+            <label class="setting-row">
+              <span>Contraseña</span>
+              <input
+                type="password"
+                class="cartoon-input"
+                id="host-password-input"
+                placeholder="Contraseña del servidor"
+                autocomplete="current-password"
+              />
+            </label>
+          </div>
+          <p class="lobby-meta">
+            ¿Te invitaron a una partida? Abre directamente el enlace de invitación (<code>?room=CODIGO</code>) que te compartió el anfitrión.
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="cartoon-btn btn-primary full-btn" id="host-login-btn">
+              Entrar como anfitrión
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Modal Multijugador Online (Salas privadas + Sala de espera) -->
       <div class="modal-backdrop hidden" id="online-modal" role="dialog" aria-modal="true">
         <div class="modal-card online-card">
@@ -226,8 +260,8 @@
               </label>
             </div>
 
-            <div class="online-split-grid">
-              <div class="online-panel">
+            <div class="online-split-grid" id="online-split-grid">
+              <div class="online-panel" id="online-create-panel">
                 <h3>Crear sala privada</h3>
                 <label class="setting-row">
                   <span>Modalidad</span>
