@@ -156,8 +156,9 @@ export function stepAmbientChickens(
       }
 
       const d = dist2D(chicken.position.x, chicken.position.z, p.position.x, p.position.z);
-      // Kuro invisible solo es detectado por proximidad extrema
+      // Kuro invisible solo es detectado por proximidad extrema; Don Clodomiro disfrazado no asusta gallinas
       if (p.invisibleTimer > 0 && d > 2.2) continue;
+      if (p.disguiseTimer > 0) continue;
 
       const pSpeed = Math.hypot(p.velocity.x, p.velocity.z);
       const auditoryBonus = pSpeed > 8.5 ? 2.8 : 0;

@@ -1,12 +1,18 @@
 import type {
   BotDifficulty,
   CharacterId,
+  EventProfile,
   GameModeId,
   ScenarioId,
   TimeOfDay,
   WeatherKind,
 } from '@chicken-heist/shared';
-import { CHARACTER_CONFIGS, GAME_MODES, SCENARIOS } from '@chicken-heist/game-config';
+import {
+  ALL_PLAYABLE_CHARACTER_IDS,
+  CHARACTER_CONFIGS,
+  GAME_MODES,
+  SCENARIOS,
+} from '@chicken-heist/game-config';
 
 export interface MatchLaunchConfig {
   mode: GameModeId;
@@ -18,6 +24,7 @@ export interface MatchLaunchConfig {
   targetScore: number;
   timeOfDay: TimeOfDay;
   weather: WeatherKind;
+  eventProfile: EventProfile;
   playerCharacterId: CharacterId;
   playerName: string;
 }
@@ -38,6 +45,7 @@ const DEFAULT_PREFS: SavedPreferences = {
   targetScore: 15,
   timeOfDay: 'day',
   weather: 'clear',
+  eventProfile: 'classic',
   playerCharacterId: 'pancho',
   playerName: 'Pancho',
   showIntro: true,
@@ -85,6 +93,7 @@ export class MenuFlowController {
   private readonly selectDuration = document.getElementById('wiz-duration') as HTMLSelectElement;
   private readonly selectTime = document.getElementById('wiz-time') as HTMLSelectElement;
   private readonly selectWeather = document.getElementById('wiz-weather') as HTMLSelectElement;
+  private readonly selectEvents = document.getElementById('wiz-events') as HTMLSelectElement;
   private readonly inputPlayerName = document.getElementById('wiz-player-name') as HTMLInputElement;
   private readonly chkShowIntro = document.getElementById('chk-show-intro') as HTMLInputElement;
 
@@ -177,8 +186,7 @@ export class MenuFlowController {
       </button>`
     ).join('');
 
-    const playableChars: CharacterId[] = ['pancho', 'lola', 'billy', 'kuro'];
-    this.charCards.innerHTML = playableChars
+    this.charCards.innerHTML = ALL_PLAYABLE_CHARACTER_IDS
       .map((cid) => {
         const c = CHARACTER_CONFIGS[cid];
         return `
@@ -210,6 +218,7 @@ export class MenuFlowController {
     this.selectDuration.value = String(this.prefs.durationSec);
     this.selectTime.value = this.prefs.timeOfDay;
     this.selectWeather.value = this.prefs.weather;
+    this.selectEvents.value = this.prefs.eventProfile;
     this.inputPlayerName.value = this.prefs.playerName;
     this.chkShowIntro.checked = this.prefs.showIntro;
 
@@ -262,6 +271,7 @@ export class MenuFlowController {
         targetScore: 0,
         timeOfDay: 'day',
         weather: 'clear',
+        eventProfile: 'classic',
         playerCharacterId: this.prefs.playerCharacterId,
         playerName: this.prefs.playerName || 'Pancho',
       });
@@ -356,6 +366,11 @@ export class MenuFlowController {
       savePreferences(this.prefs);
     });
 
+    this.selectEvents.addEventListener('change', () => {
+      this.prefs.eventProfile = this.selectEvents.value as EventProfile;
+      savePreferences(this.prefs);
+    });
+
     this.inputPlayerName.addEventListener('input', () => {
       this.prefs.playerName = this.inputPlayerName.value.trim() || 'Pancho';
       savePreferences(this.prefs);
@@ -381,6 +396,7 @@ export class MenuFlowController {
       this.prefs.participantCount = 12;
       this.prefs.durationSec = 180;
       this.prefs.mode = 'big-heist';
+      this.prefs.eventProfile = 'madness';
       savePreferences(this.prefs);
       this.syncWizardFromPrefs();
     });

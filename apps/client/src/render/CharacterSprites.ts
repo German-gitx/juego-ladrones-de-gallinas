@@ -66,6 +66,70 @@ export function createRivalSpriteTexture(
       skin: '#ffe0bd',
       hair: '#1a1423',
     },
+    merlin: {
+      shirt: '#3b4cc0',
+      pants: '#252f80',
+      hat: '#2b3990',
+      accent: '#ffd93d',
+      skin: '#ffdbb8',
+      hair: '#eef2ff',
+    },
+    tornillo: {
+      shirt: '#7f8fa6',
+      pants: '#576574',
+      hat: '#95afc0',
+      accent: '#00d2d3',
+      skin: '#c8d6e5',
+      hair: '#576574',
+    },
+    barbanegra: {
+      shirt: '#c0392b',
+      pants: '#2c3e50',
+      hat: '#1e272e',
+      accent: '#f1c40f',
+      skin: '#f5c6a5',
+      hair: '#1b1410',
+    },
+    zork: {
+      shirt: '#6c5ce7',
+      pants: '#341f97',
+      hat: '#00b894',
+      accent: '#55efc4',
+      skin: '#7bed9f',
+      hair: '#2ed573',
+    },
+    bruno: {
+      shirt: '#636e72',
+      pants: '#2d3436',
+      hat: '#535c68',
+      accent: '#ff7675',
+      skin: '#b2bec3',
+      hair: '#2d3436',
+    },
+    clodomiro: {
+      shirt: '#fff7e6',
+      pants: '#f39c12',
+      hat: '#ffffff',
+      accent: '#e74c3c',
+      skin: '#ffd6b0',
+      hair: '#d2dae2',
+    },
+    cacareo: {
+      shirt: '#f5f6fa',
+      pants: '#2980b9',
+      hat: '#dcdde1',
+      accent: '#00a8ff',
+      skin: '#ffdbb8',
+      hair: '#f5f6fa',
+    },
+    paca: {
+      shirt: '#e84393',
+      pants: '#fd79a8',
+      hat: '#dfe6e9',
+      accent: '#ffeaa7',
+      skin: '#ffd4b0',
+      hair: '#dfe6e9',
+    },
   };
   const pal = palettes[characterId] ?? palettes.lola!;
 
@@ -162,6 +226,95 @@ export function createRivalSpriteTexture(
       ctx.arc(dx, dy, 8, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (characterId === 'merlin') {
+    // Sombrero puntiagudo de mago con estrellas + barba blanca
+    drawOutlined(pal.hat, () => {
+      ctx.ellipse(0, -124, 110, 28, 0, 0, Math.PI * 2);
+    });
+    drawOutlined(pal.hat, () => {
+      ctx.moveTo(-58, -124);
+      ctx.lineTo(12, -238);
+      ctx.lineTo(58, -124);
+      ctx.closePath();
+    });
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(-6, -168, 10, 0, Math.PI * 2);
+    ctx.arc(20, -148, 7, 0, Math.PI * 2);
+    ctx.fill();
+    drawOutlined(pal.hair, () => {
+      ctx.moveTo(-42, -46);
+      ctx.quadraticCurveTo(0, 12, 42, -46);
+      ctx.closePath();
+    }, 7);
+  } else if (characterId === 'tornillo') {
+    // Cabeza cuadrada metálica + antena luminosa
+    drawOutlined(pal.hat, () => {
+      ctx.roundRect(-68, -148, 136, 112, 22);
+    });
+    drawOutlined('#576574', () => {
+      ctx.roundRect(-8, -198, 16, 52, 6);
+    }, 7);
+    drawOutlined(pal.accent, () => {
+      ctx.arc(0, -206, 18, 0, Math.PI * 2);
+    }, 7);
+  } else if (characterId === 'barbanegra') {
+    // Sombrero pirata bicornio + barba espesa negra
+    drawOutlined(pal.hat, () => {
+      ctx.moveTo(-108, -118);
+      ctx.quadraticCurveTo(0, -214, 108, -118);
+      ctx.quadraticCurveTo(0, -138, -108, -118);
+      ctx.closePath();
+    });
+    drawOutlined(pal.accent, () => {
+      ctx.arc(0, -156, 14, 0, Math.PI * 2);
+    }, 5);
+    drawOutlined(pal.hair, () => {
+      ctx.ellipse(0, -40, 56, 26, 0, 0, Math.PI);
+    }, 7);
+  } else if (characterId === 'zork') {
+    // Antenas extraterrestres gemelas
+    for (const sx of [-36, 36]) {
+      drawOutlined(pal.skin, () => {
+        ctx.moveTo(sx, -138);
+        ctx.lineTo(sx * 1.4, -194);
+      }, 9);
+      drawOutlined(pal.accent, () => {
+        ctx.arc(sx * 1.4, -200, 16, 0, Math.PI * 2);
+      }, 7);
+    }
+  } else if (characterId === 'bruno') {
+    // Orejas puntiagudas de lobo
+    for (const sx of [-48, 48]) {
+      drawOutlined(pal.hat, () => {
+        ctx.moveTo(sx - 20, -124);
+        ctx.lineTo(sx * 1.15, -196);
+        ctx.lineTo(sx + 20, -124);
+        ctx.closePath();
+      });
+    }
+  } else if (characterId === 'clodomiro') {
+    // Disfraz de gallina: cresta roja en la cabeza
+    drawOutlined('#e74c3c', () => {
+      ctx.arc(-22, -148, 18, 0, Math.PI * 2);
+      ctx.arc(0, -162, 22, 0, Math.PI * 2);
+      ctx.arc(22, -148, 18, 0, Math.PI * 2);
+    }, 7);
+  } else if (characterId === 'cacareo') {
+    // Cabello alborotado de científico + gafas azules
+    drawOutlined(pal.hair, () => {
+      ctx.arc(-58, -118, 28, 0, Math.PI * 2);
+      ctx.arc(0, -146, 34, 0, Math.PI * 2);
+      ctx.arc(58, -118, 28, 0, Math.PI * 2);
+    }, 7);
+  } else if (characterId === 'paca') {
+    // Moño de abuela + pañuelo cálido
+    drawOutlined(pal.hair, () => {
+      ctx.arc(0, -162, 34, 0, Math.PI * 2);
+    }, 8);
+    drawOutlined(pal.accent, () => {
+      ctx.roundRect(-64, -138, 128, 20, 10);
+    }, 6);
   } else {
     // Sombrero vaquero de Billy
     drawOutlined(pal.hat, () => {

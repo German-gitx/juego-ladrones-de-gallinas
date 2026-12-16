@@ -31,7 +31,29 @@ export type CharacterId =
   | 'barbanegra'
   | 'zork'
   | 'bruno'
-  | 'clodomiro';
+  | 'clodomiro'
+  | 'cacareo'
+  | 'paca';
+
+export type EventProfile = 'off' | 'calm' | 'classic' | 'chaotic' | 'madness';
+
+export type RandomEventId =
+  | 'mass-escape'
+  | 'golden-festival'
+  | 'low-gravity'
+  | 'super-speed'
+  | 'blackout'
+  | 'giant-chickens'
+  | 'feather-tornado'
+  | 'corral-swap';
+
+export interface ActiveRandomEvent {
+  readonly id: RandomEventId;
+  readonly name: string;
+  readonly description: string;
+  remainingSec: number;
+  readonly durationSec: number;
+}
 
 export type ChickenType =
   | 'common'
@@ -89,7 +111,18 @@ export type MatchPhase =
   | 'overtime'
   | 'finished';
 
-export type ItemKind = 'banana' | 'speedBoots' | 'shield' | 'magnet' | 'egg';
+export type ItemKind =
+  | 'banana'
+  | 'speedBoots'
+  | 'shield'
+  | 'magnet'
+  | 'egg'
+  | 'mud'
+  | 'pie'
+  | 'flour'
+  | 'featherTornado'
+  | 'trampoline'
+  | 'boxingGlove';
 
 export interface WorldItem {
   readonly id: string;
@@ -131,7 +164,7 @@ export interface PlayerState {
   readonly id: string;
   readonly characterId: CharacterId;
   readonly name: string;
-  readonly corralId: string;
+  corralId: string;
   readonly teamId: number;
   readonly colorHex: number;
   readonly colorCss: string;
@@ -157,6 +190,8 @@ export interface PlayerState {
   stunTimer: number;
   invulnerableTimer: number;
   invisibleTimer: number;
+  disguiseTimer: number;
+  slowTimer: number;
   speedBoostTimer: number;
   shieldTimer: number;
   magnetTimer: number;
@@ -243,6 +278,7 @@ export interface MatchState {
   teamScores: Record<number, number>;
   winnerIds: string[];
   awards: MatchAward[];
+  activeEvent: ActiveRandomEvent | null;
 }
 
 export interface BoxCollider {

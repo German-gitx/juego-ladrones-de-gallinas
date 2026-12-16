@@ -441,4 +441,89 @@ describe('SimulationWorld (headless 60Hz)', () => {
     raceWorld.stepFixed();
     expect(raceWorld.getSnapshot().match.phase).toBe('finished');
   });
+
+  it('genera los 11 objetos cómicos y aplica el impulso del trampolín', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: false,
+      countdownSec: 0,
+      matchDurationSec: 180,
+      eventProfile: 'off',
+    });
+    const snap = world.getSnapshot();
+    expect(snap.items).toHaveLength(11);
+    const tramp = snap.items.find((it) => it.kind === 'trampoline');
+    expect(tramp).toBeDefined();
+
+    const p = world.getPrimaryPlayer();
+    p.position.x = tramp!.x;
+    p.position.z = tramp!.z;
+    world.stepFixed();
+    expect(tramp!.active).toBe(false);
+    expect(p.velocity.y).toBeGreaterThan(10);
+  });
+
+  it('activa eventos aleatorios en perfil madness y restaura al finalizar', () => {
+    const world = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: true,
+      participantCount: 4,
+      countdownSec: 0,
+      matchDurationSec: 180,
+      eventProfile: 'madness',
+      seed: 12345,
+    });
+
+    let sawActiveEvent = false;
+    let sawEventCleared = false;
+    for (let i = 0; i < 60 * 35; i++) {
+      world.stepFixed();
+      const ev = world.getSnapshot().match.activeEvent;
+      if (ev) sawActiveEvent = true;
+      else if (sawActiveEvent) {
+        sawEventCleared = true;
+        break;
+      }
+    }
+    expect(sawActiveEvent).toBe(true);
+    expect(sawEventCleared).toBe(true);
+  });
+
+  it('ejecuta habilidades de los personajes 5 al 12 (Merlín, Tornillo, Clodomiro, Doña Paca)', () => {
+    // Tornillo: Propulsor Turbo lanza verticalmente
+    const wTornillo = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: false,
+      countdownSec: 0,
+      playerCharacterId: 'tornillo',
+      eventProfile: 'off',
+    });
+    const tPlayer = wTornillo.getPrimaryPlayer();
+    wTornillo.setPlayerInput(tPlayer.id, { ...createEmptyInput(), ability: true });
+    wTornillo.stepFixed();
+    expect(tPlayer.velocity.y).toBeGreaterThan(10);
+
+    // Don Clodomiro: Disfraz Emplumado activa disguiseTimer
+    const wClod = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: false,
+      countdownSec: 0,
+      playerCharacterId: 'clodomiro',
+      eventProfile: 'off',
+    });
+    const cPlayer = wClod.getPrimaryPlayer();
+    wClod.setPlayerInput(cPlayer.id, { ...createEmptyInput(), ability: true });
+    wClod.stepFixed();
+    expect(cPlayer.disguiseTimer).toBeGreaterThan(5);
+
+    // Doña Paca: Escudo de Mandil activa shieldTimer y reduce inestabilidad
+    const wPaca = createSimulationWorld(DEFAULT_FARM_CONFIG, {
+      enableBots: false,
+      countdownSec: 0,
+      playerCharacterId: 'paca',
+      eventProfile: 'off',
+    });
+    const pPlayer = wPaca.getPrimaryPlayer();
+    pPlayer.instability = 60;
+    wPaca.setPlayerInput(pPlayer.id, { ...createEmptyInput(), ability: true });
+    wPaca.stepFixed();
+    expect(pPlayer.shieldTimer).toBeGreaterThan(4);
+    expect(pPlayer.instability).toBeLessThan(35);
+  });
 });

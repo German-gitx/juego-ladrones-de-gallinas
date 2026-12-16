@@ -27,6 +27,12 @@ const ITEM_COLORS: Record<ItemKind, number> = {
   shield: 0x5ce1e6,
   magnet: 0xff5ca8,
   egg: 0xfff8e7,
+  mud: 0x7c4d2b,
+  pie: 0xffb3c1,
+  flour: 0xf4f6f8,
+  featherTornado: 0xb388ff,
+  trampoline: 0x2ecc71,
+  boxingGlove: 0xe63946,
 };
 
 export class GameApp {
@@ -73,6 +79,9 @@ export class GameApp {
   private lastSfxCaptureTick = -1;
   private lastSfxDeliverTick = -1;
   private lastMatchPhase = '';
+  private baseSunIntensity = 1.45;
+  private baseHemiIntensity = 0.92;
+  private baseBgHex = 0x88d4fb;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -277,6 +286,10 @@ export class GameApp {
       this.hemiLight.intensity = 0.92;
     }
 
+    this.baseSunIntensity = this.sunLight.intensity;
+    this.baseHemiIntensity = this.hemiLight.intensity;
+    this.baseBgHex = (this.scene.background as THREE.Color).getHex();
+
     // Partículas ligeras de clima (nieve o lluvia)
     if (this.weatherPoints) {
       this.scene.remove(this.weatherPoints);
@@ -349,6 +362,7 @@ export class GameApp {
       targetScore: cfg.targetScore,
       playerCharacterId: cfg.playerCharacterId,
       playerName: cfg.playerName,
+      eventProfile: cfg.eventProfile,
     });
 
     this.lastSfxImpactTick = -1;
@@ -564,8 +578,24 @@ export class GameApp {
     for (const p of snap.players) {
       this.playerRigs.get(p.id)?.update(p, alpha, frameDt, snap.elapsedTime, camYaw, camQuat);
     }
+    const giantScale = snap.match.activeEvent?.id === 'giant-chickens' ? 1.65 : 1.0;
     for (const c of snap.chickens) {
-      this.chickenRigs.get(c.id)?.update(c, alpha, frameDt, snap.elapsedTime, camYaw, camQuat);
+      const rig = this.chickenRigs.get(c.id);
+      if (rig) {
+        rig.update(c, alpha, frameDt, snap.elapsedTime, camYaw, camQuat);
+        rig.root.scale.setScalar(giantScale);
+      }
+    }
+
+    // Efecto visual del evento Apagón en la granja (restauración automática al terminar)
+    if (snap.match.activeEvent?.id === 'blackout') {
+      this.sunLight.intensity = 0.28;
+      this.hemiLight.intensity = 0.25;
+      (this.scene.background as THREE.Color).setHex(0x0d1526);
+    } else {
+      this.sunLight.intensity = this.baseSunIntensity;
+      this.hemiLight.intensity = this.baseHemiIntensity;
+      (this.scene.background as THREE.Color).setHex(this.baseBgHex);
     }
 
     this.farm.updateVisuals(

@@ -46,6 +46,7 @@ const DEFAULT_ROOM_CONFIG: RoomConfig = {
   targetScore: 15,
   timeOfDay: 'day',
   weather: 'clear',
+  eventProfile: 'classic',
   fillWithBots: true,
 };
 
@@ -321,6 +322,7 @@ export class RoomManager {
       scenarioId: room.config.scenarioId,
       teamCount: room.config.teamCount,
       targetScore: room.config.targetScore,
+      eventProfile: room.config.eventProfile ?? 'classic',
       humanSlots,
     });
     room.status = 'playing';

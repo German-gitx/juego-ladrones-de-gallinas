@@ -64,6 +64,7 @@ export class UIManager {
   private readonly minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
   private readonly minimapCtx = this.minimapCanvas.getContext('2d')!;
   private readonly countdownBanner = document.getElementById('countdown-banner')!;
+  private readonly eventBanner = document.getElementById('event-banner')!;
   private readonly btnMenu = document.getElementById('btn-menu')!;
   private readonly btnMute = document.getElementById('btn-mute')!;
   private readonly iconSoundOn = document.getElementById('icon-sound-on')!;
@@ -308,6 +309,13 @@ export class UIManager {
     this.timerEl.textContent = formatClock(match.timeRemainingSec);
     this.timerEl.classList.toggle('is-warning', match.phase === 'final30');
     this.timerEl.classList.toggle('is-urgent', match.phase === 'final10');
+
+    if (match.activeEvent) {
+      this.eventBanner.classList.remove('hidden');
+      this.eventBanner.innerHTML = `<strong>${match.activeEvent.name}</strong> <span>${match.activeEvent.description}</span> <em>${Math.ceil(match.activeEvent.remainingSec)}s</em>`;
+    } else {
+      this.eventBanner.classList.add('hidden');
+    }
 
     if (match.phase === 'countdown') {
       this.countdownBanner.classList.remove('hidden');

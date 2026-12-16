@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.5.0] - 2026-12-16
+### Eventos Aleatorios, 11 Objetos Cómicos y 12 Personajes Jugables
+- **Los 12 personajes jugables completos:** Incorporados **Merlín** (*Truco de Intercambio*), **Tornillo** (*Propulsor Turbo*), **Barbanegra** (*Garfio Ladrón*), **Zork** (*Rayo Tractor*), **Bruno** (*Aullido Feroz*), **Don Clodomiro** (*Disfraz Emplumado* que evita asustar gallinas), **Profesor Cacareo** (*Señuelo Sonoro*) y **Doña Paca** (*Escudo de Mandil*), cada uno con sprite cartoon 2.5D original, habilidad y selección en 1 clic (offline y online).
+- **6 nuevos objetos cómicos (11 en total):** `mud` (charco de barro), `pie` (pastelazo), `flour` (saco de harina), `featherTornado` (tornado de plumas), `trampoline` (trampolín elástico) y `boxingGlove` (guante de boxeo).
+- **Motor de Eventos Aleatorios (8 eventos + 5 perfiles):** *¡Escape masivo!*, *¡Festival dorado!*, *¡Gravedad lunar!*, *¡Velocidad extrema!*, *¡Apagón en la granja!*, *¡Gallinas gigantes!*, *¡Tornado de plumas!* e *¡Intercambio de corrales!*, sincronizados en offline y online con banner superior no intrusivo y restauración automática al finalizar.
+- **Pruebas:** Ampliadas a **25/25 pruebas unitarias** (`SimulationWorld.test.ts` + `RoomManager.test.ts`).
+
 ## [0.4.0] - 2026-12-16
 ### Multijugador Online Autoritativo y Salas Privadas (Etapa 5)
 - **Servidor autoritativo Socket.IO (`apps/server`):** `RoomManager.ts` + servidor HTTP/Socket.IO en puerto `3001` (`npm run dev:server`), ejecutando la simulación headless `SimulationWorld` a 60 Hz y transmitiendo snapshots autoritativos a 20 Hz.

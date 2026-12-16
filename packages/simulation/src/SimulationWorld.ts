@@ -12,6 +12,7 @@ import type {
   CharacterId,
   ChickenState,
   ChickenType,
+  EventProfile,
   GameModeId,
   ItemKind,
   MatchAward,
@@ -19,6 +20,7 @@ import type {
   PlayerInput,
   PlayerMatchStats,
   PlayerState,
+  RandomEventId,
   ScenarioId,
   SimulationSnapshot,
   WorldItem,
@@ -56,6 +58,7 @@ export interface SimulationOptions {
   readonly playerCharacterId?: CharacterId;
   readonly playerName?: string;
   readonly humanSlots?: readonly HumanParticipantSlot[];
+  readonly eventProfile?: EventProfile;
 }
 
 export interface SimulationWorld {
@@ -102,9 +105,92 @@ const ITEM_SPAWN_POINTS: readonly { x: number; z: number; kind: ItemKind }[] = [
   { x: -13.5, z: 1.5, kind: 'shield' },
   { x: 13.5, z: -1.5, kind: 'banana' },
   { x: 0, z: 25.0, kind: 'egg' },
+  { x: -16.5, z: 14.0, kind: 'trampoline' },
+  { x: 16.5, z: 14.0, kind: 'boxingGlove' },
+  { x: -16.5, z: -14.0, kind: 'pie' },
+  { x: 16.5, z: -14.0, kind: 'featherTornado' },
+  { x: -8.0, z: -22.0, kind: 'mud' },
+  { x: 8.0, z: 22.0, kind: 'flour' },
 ];
 
-const BOT_CHARACTER_ROTATION: readonly CharacterId[] = ['lola', 'kuro', 'billy', 'pancho'];
+const RANDOM_EVENT_CATALOG: readonly {
+  readonly id: RandomEventId;
+  readonly name: string;
+  readonly description: string;
+  readonly durationSec: number;
+}[] = [
+  {
+    id: 'mass-escape',
+    name: '¡Escape masivo!',
+    description: 'Las gallinas corren más rápido y algunas escapan de los corrales',
+    durationSec: 12,
+  },
+  {
+    id: 'golden-festival',
+    name: '¡Festival dorado!',
+    description: '¡Aparecen gallinas doradas extra de 5 puntos!',
+    durationSec: 14,
+  },
+  {
+    id: 'low-gravity',
+    name: '¡Gravedad lunar!',
+    description: 'Saltos gigantes con gravedad reducida al 45%',
+    durationSec: 13,
+  },
+  {
+    id: 'super-speed',
+    name: '¡Velocidad extrema!',
+    description: 'Todos los participantes corren un 38% más rápido',
+    durationSec: 12,
+  },
+  {
+    id: 'blackout',
+    name: '¡Apagón en la granja!',
+    description: 'Cae la oscuridad momentáneamente sobre el escenario',
+    durationSec: 11,
+  },
+  {
+    id: 'giant-chickens',
+    name: '¡Gallinas gigantes!',
+    description: 'Gallinas enormes que otorgan +1 punto adicional',
+    durationSec: 14,
+  },
+  {
+    id: 'feather-tornado',
+    name: '¡Tornado de plumas!',
+    description: 'Un remolino central impulsa a jugadores y gallinas',
+    durationSec: 11,
+  },
+  {
+    id: 'corral-swap',
+    name: '¡Intercambio de corrales!',
+    description: 'Los corrales se rotan temporalmente entre jugadores',
+    durationSec: 15,
+  },
+];
+
+const EVENT_PROFILE_INTERVALS: Record<EventProfile, number> = {
+  off: Infinity,
+  calm: 42,
+  classic: 28,
+  chaotic: 17,
+  madness: 11,
+};
+
+const BOT_CHARACTER_ROTATION: readonly CharacterId[] = [
+  'lola',
+  'kuro',
+  'billy',
+  'merlin',
+  'tornillo',
+  'barbanegra',
+  'zork',
+  'bruno',
+  'clodomiro',
+  'cacareo',
+  'paca',
+  'pancho',
+];
 const BOT_PERSONALITY_ROTATION: readonly BotPersonality[] = [
   'collector',
   'aggressive',
@@ -153,6 +239,7 @@ export function createSimulationWorld(
           playerCharacterId: 'pancho',
           playerName: 'Pancho',
           humanSlots: [],
+          eventProfile: 'off',
         }
       : {
           seed: seedOrOptions.seed ?? 202604,
@@ -175,6 +262,7 @@ export function createSimulationWorld(
             seedOrOptions.playerName ??
             CHARACTER_CONFIGS[seedOrOptions.playerCharacterId ?? 'pancho'].displayName,
           humanSlots: seedOrOptions.humanSlots ?? [],
+          eventProfile: seedOrOptions.eventProfile ?? 'classic',
         };
 
   let tick = 0;
@@ -184,6 +272,8 @@ export function createSimulationWorld(
   let rng = createSeededRng(options.seed);
   let nextChickenCounter = 100;
   let respawnChickenTimer = 0;
+  let nextEventTimer = 18;
+  let savedCorralsBeforeSwap = new Map<string, string>();
 
   let lastStepTimeMs = 0;
   let lastPhysicsTimeMs = 0;
@@ -207,6 +297,7 @@ export function createSimulationWorld(
     teamScores: {},
     winnerIds: [],
     awards: [],
+    activeEvent: null,
   };
 
   function createPlayerEntity(
@@ -255,6 +346,8 @@ export function createSimulationWorld(
       stunTimer: 0,
       invulnerableTimer: 0,
       invisibleTimer: 0,
+      disguiseTimer: 0,
+      slowTimer: 0,
       speedBoostTimer: 0,
       shieldTimer: 0,
       magnetTimer: 0,
@@ -351,6 +444,9 @@ export function createSimulationWorld(
     match.teamScores = {};
     match.winnerIds = [];
     match.awards = [];
+    match.activeEvent = null;
+    savedCorralsBeforeSwap.clear();
+    nextEventTimer = Math.min(20, EVENT_PROFILE_INTERVALS[options.eventProfile] * 0.65);
 
     const totalParticipants = options.enableBots ? clamp(options.participantCount, 2, 12) : 1;
     const usesTeams = modeDef.usesTeams;
@@ -607,6 +703,124 @@ export function createSimulationWorld(
     } else if (player.characterId === 'kuro') {
       player.invisibleTimer = 4.5;
       player.speedBoostTimer = Math.max(player.speedBoostTimer, 3.5);
+    } else if (player.characterId === 'merlin') {
+      // Intercambia su posición válida con el rival más cercano
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      let nearestRival: PlayerState | null = null;
+      let bestD = Infinity;
+      for (const other of players) {
+        if (other.id === player.id) continue;
+        if (usesTeams && other.teamId === player.teamId) continue;
+        const d = dist2D(player.position.x, player.position.z, other.position.x, other.position.z);
+        if (d < bestD) {
+          bestD = d;
+          nearestRival = other;
+        }
+      }
+      if (nearestRival) {
+        const px = player.position.x;
+        const py = player.position.y;
+        const pz = player.position.z;
+        player.position.x = nearestRival.position.x;
+        player.position.y = nearestRival.position.y + 0.25;
+        player.position.z = nearestRival.position.z;
+        nearestRival.position.x = px;
+        nearestRival.position.y = py + 0.25;
+        nearestRival.position.z = pz;
+        nearestRival.stunTimer = Math.max(nearestRival.stunTimer, 0.35);
+      }
+    } else if (player.characterId === 'tornillo') {
+      // Propulsor Turbo: elevación vertical + impulso rápido para cruzar obstáculos/río
+      player.velocity.y = 16.5;
+      player.velocity.x = Math.sin(player.yaw) * 16.0;
+      player.velocity.z = Math.cos(player.yaw) * 16.0;
+      player.grounded = false;
+      player.speedBoostTimer = Math.max(player.speedBoostTimer, 2.6);
+    } else if (player.characterId === 'barbanegra') {
+      // Garfio Ladrón: roba directamente una gallina transportada por un rival cercano
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      let targetRival: PlayerState | null = null;
+      let bestD = 7.2;
+      for (const other of players) {
+        if (other.id === player.id || other.carriedChickens <= 0 || other.shieldTimer > 0) continue;
+        if (usesTeams && other.teamId === player.teamId) continue;
+        const d = dist2D(player.position.x, player.position.z, other.position.x, other.position.z);
+        if (d < bestD) {
+          bestD = d;
+          targetRival = other;
+        }
+      }
+      if (targetRival) {
+        const stolen = chickens.find((c) => c.carrierId === targetRival!.id);
+        if (stolen && player.carriedChickens < player.maxCarry) {
+          stolen.carrierId = player.id;
+          targetRival.carriedChickens = Math.max(0, targetRival.carriedChickens - 1);
+          targetRival.stats.lostChickens += 1;
+          player.carriedChickens += 1;
+          player.stats.stolenChickens += 1;
+          player.lastCaptureTick = tick;
+          const dx = targetRival.position.x - player.position.x;
+          const dz = targetRival.position.z - player.position.z;
+          const len = Math.hypot(dx, dz) || 1;
+          applyImpactToPlayer(targetRival, dx / len, dz / len, 22, 8.5, player);
+        }
+      }
+    } else if (player.characterId === 'zork') {
+      // Rayo Tractor: campo de abducción de amplio alcance que atrae gallinas
+      player.magnetTimer = Math.max(player.magnetTimer, 5.5);
+      for (const c of chickens) {
+        if (c.carrierId !== null || c.corralId !== null) continue;
+        const dx = player.position.x - c.position.x;
+        const dz = player.position.z - c.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.5 && d < 11.5) {
+          c.velocity.x = (dx / d) * 11.0;
+          c.velocity.z = (dz / d) * 11.0;
+          c.velocity.y = 4.2;
+        }
+      }
+    } else if (player.characterId === 'bruno') {
+      // Aullido Feroz: dispersa gallinas cercanas e intimida rivales en rango
+      const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+      for (const c of chickens) {
+        if (c.carrierId !== null || c.corralId !== null) continue;
+        const dx = c.position.x - player.position.x;
+        const dz = c.position.z - player.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 9.5) {
+          const nx = d > 0.1 ? dx / d : Math.sin(player.yaw);
+          const nz = d > 0.1 ? dz / d : Math.cos(player.yaw);
+          c.velocity.x = nx * 13.5;
+          c.velocity.z = nz * 13.5;
+          c.velocity.y = 5.5;
+          c.aiState = 'panic';
+          c.stateTimer = 2.0;
+        }
+      }
+      for (const other of players) {
+        if (other.id === player.id) continue;
+        if (usesTeams && other.teamId === player.teamId) continue;
+        const dx = other.position.x - player.position.x;
+        const dz = other.position.z - player.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 7.5) {
+          applyImpactToPlayer(other, dx / Math.max(0.1, d), dz / Math.max(0.1, d), 24, 9.5, player);
+        }
+      }
+    } else if (player.characterId === 'clodomiro') {
+      // Disfraz Emplumado: camuflaje de gallina (las gallinas no huyen de él)
+      player.disguiseTimer = 6.5;
+      player.speedBoostTimer = Math.max(player.speedBoostTimer, 2.5);
+    } else if (player.characterId === 'cacareo') {
+      // Señuelo Sonoro: atrae gallinas hacia su posición y desorienta levemente rivales
+      player.lureTimer = 6.0;
+      player.lureX = player.position.x;
+      player.lureZ = player.position.z;
+      player.magnetTimer = Math.max(player.magnetTimer, 3.0);
+    } else if (player.characterId === 'paca') {
+      // Escudo de Mandil: protege carga contra robos y reduce empujones recibidos
+      player.shieldTimer = Math.max(player.shieldTimer, 5.5);
+      player.instability = Math.max(0, player.instability - 35);
     }
   }
 
@@ -678,6 +892,101 @@ export function createSimulationWorld(
       });
     }
     match.awards = awards;
+  }
+
+  function activateRandomEvent(chosenId?: RandomEventId): void {
+    const def = chosenId
+      ? RANDOM_EVENT_CATALOG.find((e) => e.id === chosenId) ?? RANDOM_EVENT_CATALOG[0]!
+      : RANDOM_EVENT_CATALOG[Math.floor(rng() * RANDOM_EVENT_CATALOG.length)]!;
+
+    match.activeEvent = {
+      id: def.id,
+      name: def.name,
+      description: def.description,
+      remainingSec: def.durationSec,
+      durationSec: def.durationSec,
+    };
+
+    if (def.id === 'mass-escape') {
+      for (const c of chickens) {
+        if (c.corralId !== null && rng() < 0.5) {
+          c.corralId = null;
+          c.aiState = 'panic';
+          c.velocity.x = (rng() * 2 - 1) * 10;
+          c.velocity.z = (rng() * 2 - 1) * 10;
+          c.velocity.y = 6.0;
+        }
+      }
+    } else if (def.id === 'golden-festival') {
+      for (let i = 0; i < 2; i++) {
+        nextChickenCounter += 1;
+        const gx = (rng() * 2 - 1) * (map.halfSize - 12);
+        const gz = (rng() * 2 - 1) * (map.halfSize * 0.4);
+        chickens.push(spawnChickenEntity(`golden-ev-${nextChickenCounter}`, 'golden', gx, gz, rng() * Math.PI * 2));
+      }
+    } else if (def.id === 'corral-swap' && players.length >= 2 && !getGameModeDefinition(match.mode).usesTeams) {
+      savedCorralsBeforeSwap.clear();
+      const ids = players.map((p) => p.corralId);
+      for (let i = 0; i < players.length; i++) {
+        savedCorralsBeforeSwap.set(players[i]!.id, players[i]!.corralId);
+        players[i]!.corralId = ids[(i + 1) % ids.length]!;
+      }
+    }
+  }
+
+  function finishActiveEvent(): void {
+    if (!match.activeEvent) return;
+    if (match.activeEvent.id === 'corral-swap' && savedCorralsBeforeSwap.size > 0) {
+      for (const p of players) {
+        const orig = savedCorralsBeforeSwap.get(p.id);
+        if (orig) p.corralId = orig;
+      }
+      savedCorralsBeforeSwap.clear();
+    }
+    match.activeEvent = null;
+  }
+
+  function stepRandomEvents(dt: number): void {
+    if (!isScoringAllowed() || options.eventProfile === 'off' || options.allBots) return;
+
+    if (match.activeEvent) {
+      // Efecto continuo de tornado de plumas en el centro de la arena
+      if (match.activeEvent.id === 'feather-tornado') {
+        for (const p of players) {
+          const d = Math.hypot(p.position.x, p.position.z);
+          if (d < 10.5 && p.shieldTimer <= 0) {
+            const tangX = -p.position.z / Math.max(1, d);
+            const tangZ = p.position.x / Math.max(1, d);
+            p.velocity.x += tangX * 14 * dt;
+            p.velocity.z += tangZ * 14 * dt;
+            if (p.grounded && rng() < 0.05) {
+              p.velocity.y = 8.5;
+              p.grounded = false;
+            }
+          }
+        }
+        for (const c of chickens) {
+          if (c.carrierId !== null || c.corralId !== null) continue;
+          const d = Math.hypot(c.position.x, c.position.z);
+          if (d < 11.5) {
+            c.velocity.x += (-c.position.z / Math.max(1, d)) * 18 * dt;
+            c.velocity.z += (c.position.x / Math.max(1, d)) * 18 * dt;
+          }
+        }
+      }
+
+      match.activeEvent.remainingSec = Math.max(0, match.activeEvent.remainingSec - dt);
+      if (match.activeEvent.remainingSec <= 0) {
+        finishActiveEvent();
+        nextEventTimer = EVENT_PROFILE_INTERVALS[options.eventProfile];
+      }
+      return;
+    }
+
+    nextEventTimer -= dt;
+    if (nextEventTimer <= 0) {
+      activateRandomEvent();
+    }
   }
 
   function stepModeSpecialRules(dt: number): void {
@@ -799,6 +1108,85 @@ export function createSimulationWorld(
             const bx = -Math.sin(p.yaw);
             const bz = -Math.cos(p.yaw);
             applyImpactToPlayer(p, bx, bz, 26, 8.5);
+          } else if (item.kind === 'mud') {
+            // Charco de barro: ralentiza a rivales cercanos (o al propio si no hay rivales cerca)
+            const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+            let hitAny = false;
+            for (const other of players) {
+              if (other.id === p.id || (usesTeams && other.teamId === p.teamId)) continue;
+              if (dist2D(p.position.x, p.position.z, other.position.x, other.position.z) < 9.5) {
+                other.slowTimer = Math.max(other.slowTimer, 4.5);
+                hitAny = true;
+              }
+            }
+            if (!hitAny) p.slowTimer = Math.max(p.slowTimer, 2.8);
+          } else if (item.kind === 'pie') {
+            // Pastelazo al rival más cercano: aturde y sube inestabilidad
+            const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+            let best: PlayerState | null = null;
+            let bestD = 12;
+            for (const other of players) {
+              if (other.id === p.id || (usesTeams && other.teamId === p.teamId)) continue;
+              const d = dist2D(p.position.x, p.position.z, other.position.x, other.position.z);
+              if (d < bestD) {
+                bestD = d;
+                best = other;
+              }
+            }
+            if (best) {
+              const dx = best.position.x - p.position.x;
+              const dz = best.position.z - p.position.z;
+              const len = Math.hypot(dx, dz) || 1;
+              applyImpactToPlayer(best, dx / len, dz / len, 32, 10.5, p);
+              best.stunTimer = Math.max(best.stunTimer, 0.55);
+            }
+          } else if (item.kind === 'flour') {
+            // Saco de harina: nube blanca que frena a todos los rivales cercanos
+            const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+            for (const other of players) {
+              if (other.id === p.id || (usesTeams && other.teamId === p.teamId)) continue;
+              if (dist2D(p.position.x, p.position.z, other.position.x, other.position.z) < 10.5) {
+                other.slowTimer = Math.max(other.slowTimer, 5.0);
+                other.stunTimer = Math.max(other.stunTimer, 0.35);
+              }
+            }
+          } else if (item.kind === 'featherTornado') {
+            // Tornado de plumas local: lanza por los aires a rivales cercanos
+            const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+            for (const other of players) {
+              if (other.id === p.id || (usesTeams && other.teamId === p.teamId)) continue;
+              const dx = other.position.x - p.position.x;
+              const dz = other.position.z - p.position.z;
+              const d = Math.hypot(dx, dz);
+              if (d < 8.5) {
+                applyImpactToPlayer(other, dx / Math.max(0.1, d), dz / Math.max(0.1, d), 40, 12.5, p);
+              }
+            }
+          } else if (item.kind === 'trampoline') {
+            // Trampolín elástico: súper salto inmediato + velocidad
+            p.velocity.y = 18.5;
+            p.grounded = false;
+            p.speedBoostTimer = Math.max(p.speedBoostTimer, 3.0);
+          } else if (item.kind === 'boxingGlove') {
+            // Guante de boxeo caricaturesco: gran golpe de largo alcance que hace soltar gallinas
+            const usesTeams = getGameModeDefinition(match.mode).usesTeams;
+            let best: PlayerState | null = null;
+            let bestD = 9.0;
+            for (const other of players) {
+              if (other.id === p.id || (usesTeams && other.teamId === p.teamId)) continue;
+              const d = dist2D(p.position.x, p.position.z, other.position.x, other.position.z);
+              if (d < bestD) {
+                bestD = d;
+                best = other;
+              }
+            }
+            if (best) {
+              const dx = best.position.x - p.position.x;
+              const dz = best.position.z - p.position.z;
+              const len = Math.hypot(dx, dz) || 1;
+              applyImpactToPlayer(best, dx / len, dz / len, 55, 14.5, p);
+              p.stats.pushes += 1;
+            }
           }
           break;
         }
@@ -818,6 +1206,8 @@ export function createSimulationWorld(
     if (player.stunTimer > 0) player.stunTimer = Math.max(0, player.stunTimer - dt);
     if (player.invulnerableTimer > 0) player.invulnerableTimer = Math.max(0, player.invulnerableTimer - dt);
     if (player.invisibleTimer > 0) player.invisibleTimer = Math.max(0, player.invisibleTimer - dt);
+    if (player.disguiseTimer > 0) player.disguiseTimer = Math.max(0, player.disguiseTimer - dt);
+    if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
     if (player.speedBoostTimer > 0) player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
     if (player.shieldTimer > 0) player.shieldTimer = Math.max(0, player.shieldTimer - dt);
     if (player.magnetTimer > 0) player.magnetTimer = Math.max(0, player.magnetTimer - dt);
@@ -914,9 +1304,16 @@ export function createSimulationWorld(
     }
 
     const boostMult = player.speedBoostTimer > 0 ? 1.32 : 1.0;
+    const slowMult = player.slowTimer > 0 ? 0.56 : 1.0;
+    const eventSpeedMult = match.activeEvent?.id === 'super-speed' ? 1.38 : 1.0;
     const waterFactor = player.inWater ? map.river.speedMultiplier : 1.0;
     const maxSpeed =
-      (input.sprint ? cfg.runSpeed : cfg.walkSpeed) * waterFactor * carrySpeedMult * boostMult;
+      (input.sprint ? cfg.runSpeed : cfg.walkSpeed) *
+      waterFactor *
+      carrySpeedMult *
+      boostMult *
+      slowMult *
+      eventSpeedMult;
     const desiredVx = worldDirX * maxSpeed;
     const desiredVz = worldDirZ * maxSpeed;
 
@@ -948,8 +1345,9 @@ export function createSimulationWorld(
       }
     }
 
+    const eventGravityMult = match.activeEvent?.id === 'low-gravity' ? 0.45 : 1.0;
     const fallGravityMult = player.velocity.y < 0 ? 1.58 : 1.0;
-    player.velocity.y -= SIMULATION_CONFIG.gravity * fallGravityMult * dt;
+    player.velocity.y -= SIMULATION_CONFIG.gravity * fallGravityMult * eventGravityMult * dt;
 
     player.position.x += player.velocity.x * dt;
     player.position.y += player.velocity.y * dt;
@@ -1113,7 +1511,8 @@ export function createSimulationWorld(
           c.velocity.z = 0;
           player.carriedChickens = Math.max(0, player.carriedChickens - 1);
           player.stats.deliveries += 1;
-          addPoints(player, CHICKEN_TYPE_CONFIGS[c.type].points);
+          const giantBonus = match.activeEvent?.id === 'giant-chickens' ? 1 : 0;
+          addPoints(player, CHICKEN_TYPE_CONFIGS[c.type].points + giantBonus);
           deliveredAny = true;
         }
         if (deliveredAny) {
@@ -1164,6 +1563,7 @@ export function createSimulationWorld(
     }
     stepItems(dt);
     stepModeSpecialRules(dt);
+    stepRandomEvents(dt);
     const p1 = performance.now();
     lastPhysicsTimeMs = p1 - p0;
 

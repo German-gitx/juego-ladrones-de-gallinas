@@ -1,7 +1,7 @@
 # DEVELOPMENT_STATUS — ¡Ladrones de Gallinas! (`Chicken Heist!`)
 
 **Última actualización:** 2026-12-16  
-**Versión actual:** `0.4.0` — **Etapas 1, 2, 3, 4, 5 (Multijugador Online Autoritativo) y 6–7 COMPLETADAS**
+**Versión actual:** `0.5.0` — **Etapas 1–7 + 12 Personajes, 11 Objetos Cómicos y Motor de Eventos Aleatorios COMPLETADOS**
 
 ## 1. Estado real por Etapa (Sección 33)
 | Etapa | Estado | Implementación verificada |
@@ -13,9 +13,9 @@
 | **Etapa 6 (Clima y Hora del Día)** | ✅ Completada | Día soleado / Atardecer / Noche + partículas de Lluvia y Nieve |
 | **Etapa 7 (Segundo Escenario Completo)** | ✅ Completada | **Granja Congelada** con terreno nevado, río congelado resbaladizo (baja fricción) y nevada |
 | **Etapa 5 (Multijugador Online Socket.IO y Salas Privadas)** | ✅ Completada | Servidor autoritativo Socket.IO (`apps/server`, 60 Hz sim / 20 Hz snapshots) en `:3001`, salas privadas con código de 6 caracteres y PIN opcional, enlaces de invitación `?room=CODE`, sala de espera sincronizada, control de anfitrión (configurar, expulsar, iniciar, revancha, transferencia automática), hasta 12 participantes + relleno con bots, modo espectador, reconexión por `sessionToken`, deduplicación de secuencia y anti-spam |
-| **Etapa 8 (Torneo, Campaña y Personajes 5–12)** | ⏳ Pendiente | Arquitectura de datos preparada en `packages/game-config` |
+| **Etapa 8 (Torneo, Campaña y Personajes 5–12)** | 🟡 En progreso | **Personajes 5–12**, **11 objetos cómicos** y **8 eventos aleatorios (5 perfiles)** completados; pendientes Gran Torneo, Campaña y escenarios 3–12 |
 
 ## 2. Pruebas automatizadas (`npm test`)
-- **22/22 pruebas unitarias pasadas**:
-  - `packages/simulation/src/SimulationWorld.test.ts` (17 pruebas): simulaciones completas de 2, 4, 7 impares y **12 participantes** en *La Granja* y *Granja Congelada*, *El gran robo*, *Guerra de granjas* y *Carrera de gallinas*.
+- **25/25 pruebas unitarias pasadas**:
+  - `packages/simulation/src/SimulationWorld.test.ts` (20 pruebas): simulaciones completas de 2, 4, 7 impares y **12 participantes**, *El gran robo*, *Guerra de granjas*, *Carrera de gallinas*, **11 objetos cómicos**, **eventos aleatorios** y **habilidades de personajes 5–12**.
   - `apps/server/src/RoomManager.test.ts` (5 pruebas): creación de sala con PIN, cupo hasta 12 participantes + espectadores sin consumir cupo, permisos de anfitrión y expulsión, transferencia de anfitrión y reconexión con `sessionToken`, deduplicación de secuencia, límite anti-spam y simulación autoritativa 60 Hz.

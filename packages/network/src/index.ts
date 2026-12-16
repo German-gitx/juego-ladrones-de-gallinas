@@ -1,6 +1,7 @@
 import type {
   BotDifficulty,
   CharacterId,
+  EventProfile,
   GameModeId,
   PlayerInput,
   ScenarioId,
@@ -26,6 +27,7 @@ export interface RoomConfig {
   targetScore: number;
   timeOfDay: TimeOfDay;
   weather: WeatherKind;
+  eventProfile?: EventProfile;
   fillWithBots: boolean;
 }
 
