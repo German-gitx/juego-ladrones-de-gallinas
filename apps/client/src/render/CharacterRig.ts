@@ -133,15 +133,21 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
   lureRing.visible = false;
   root.add(lureRing);
 
-  // Fotogramas direccionales:
-  // Si el personaje tiene sprite ilustrado de alta calidad (nivel Don Pancho), cargarlo con chroma-key limpio
+  // Fotogramas direccionales completos (igual que Don Pancho):
+  // - idle: parado quieto con ambos pies firmes
+  // - run: sprite ilustrado de alta calidad (o zancadas front0/front1) para laterales/diagonales
+  // - down0/down1: bajando totalmente vertical hacia cámara (sin afectar diagonales)
+  // - back0/back1: subiendo totalmente vertical de espaldas
   const hasIllustrated = ILLUSTRATED_CHARACTER_IDS.has(player.characterId);
   const illustratedTex = hasIllustrated
     ? loadCartoonSpriteTexture(`/sprites/${player.characterId}.jpg`)
     : null;
   const frames = {
-    front0: illustratedTex ?? createRivalSpriteTexture(player.characterId, 0, 'front'),
-    front1: illustratedTex ?? createRivalSpriteTexture(player.characterId, 1, 'front'),
+    idle: createRivalSpriteTexture(player.characterId, 0, 'idle'),
+    run0: illustratedTex ?? createRivalSpriteTexture(player.characterId, 0, 'front'),
+    run1: illustratedTex ?? createRivalSpriteTexture(player.characterId, 1, 'front'),
+    down0: createRivalSpriteTexture(player.characterId, 0, 'front'),
+    down1: createRivalSpriteTexture(player.characterId, 1, 'front'),
     back0: createRivalSpriteTexture(player.characterId, 0, 'back'),
     back1: createRivalSpriteTexture(player.characterId, 1, 'back'),
   };
@@ -158,7 +164,7 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
 
   const cardMat = trackMat(
     new THREE.MeshBasicMaterial({
-      map: frames.front0,
+      map: frames.idle,
       transparent: true,
       alphaTest: 0.12,
       side: THREE.DoubleSide,
@@ -190,13 +196,14 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
   const BASE_SIZE = 3.85;
   let facingSign = 1;
   let facingBack = false;
+  let facingFrontDown = false;
   let flipAngleY = 0;
   let squashY = 1;
   let rollZ = 0;
   let pitchX = 0;
   let spinAngle = 0;
   let walkPhase = 0;
-  let activeTex: THREE.CanvasTexture = frames.front0;
+  let activeTex: THREE.CanvasTexture = frames.idle;
 
   const setFrame = (tex: THREE.CanvasTexture): void => {
     if (activeTex !== tex) {
@@ -240,14 +247,21 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
         }
         if (screenUp > 0.82 && Math.abs(screenRight) < 0.45) {
           facingBack = true;
-        } else if (screenUp < 0.75 || Math.abs(screenRight) >= 0.48) {
+          facingFrontDown = false;
+        } else if (screenUp < -0.82 && Math.abs(screenRight) < 0.45) {
+          // Vista frontal bajando SOLO en vertical recto (sin afectar diagonales)
+          facingFrontDown = true;
           facingBack = false;
+        } else {
+          if (screenUp < 0.75 || Math.abs(screenRight) >= 0.48) facingBack = false;
+          if (screenUp > -0.75 || Math.abs(screenRight) >= 0.48) facingFrontDown = false;
         }
       } else {
         facingBack = false;
+        facingFrontDown = false;
       }
 
-      const targetFlipY = facingBack ? 0 : facingSign > 0 ? 0 : Math.PI;
+      const targetFlipY = facingBack || facingFrontDown ? 0 : facingSign > 0 ? 0 : Math.PI;
       flipAngleY = damp(flipAngleY, targetFlipY, 18, dt);
 
       if (state.grounded && speed > 0.4) {
@@ -261,38 +275,40 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
       let depthScale = 1.0;
 
       if (state.animState === 'tumble') {
-        setFrame(frames.front1);
+        setFrame(frames.run1);
         targetSquashY = 0.86;
         spinAngle += dt * 16.0 * facingSign;
       } else if (state.animState === 'dash' || state.animState === 'push') {
-        setFrame(facingBack ? frames.back0 : frames.front1);
+        setFrame(facingBack ? frames.back0 : frames.run0);
         targetSquashY = 0.85;
         targetRoll = -screenRight * 0.28;
         targetPitch = -screenUp * 0.22;
         spinAngle = 0;
       } else if (state.animState === 'doubleJump') {
-        setFrame(facingBack ? frames.back1 : frames.front1);
+        setFrame(facingBack ? frames.back1 : frames.run1);
         targetSquashY = 1.15;
         spinAngle += dt * 15.5 * facingSign;
       } else if (state.animState === 'jump') {
-        setFrame(facingBack ? frames.back1 : frames.front1);
+        setFrame(facingBack ? frames.back1 : frames.run1);
         targetSquashY = 1.18;
         targetRoll = -screenRight * 0.1;
         spinAngle = damp(spinAngle, 0, 14, dt);
       } else if (state.animState === 'fall') {
-        setFrame(facingBack ? frames.back0 : frames.front1);
+        setFrame(facingBack ? frames.back0 : frames.run1);
         targetSquashY = 1.06;
         spinAngle = damp(spinAngle, 0, 14, dt);
       } else if (state.animState === 'land') {
-        setFrame(facingBack ? frames.back0 : frames.front0);
+        setFrame(facingBack ? frames.back0 : frames.idle);
         targetSquashY = 0.74;
         spinAngle = 0;
       } else if (state.animState === 'walk' || state.animState === 'run') {
         const strideIdx = Math.floor(walkPhase / Math.PI) % 2;
         if (facingBack) {
           setFrame(strideIdx === 0 ? frames.back0 : frames.back1);
+        } else if (facingFrontDown) {
+          setFrame(strideIdx === 0 ? frames.down0 : frames.down1);
         } else {
-          setFrame(strideIdx === 0 ? frames.front0 : frames.front1);
+          setFrame(strideIdx === 0 ? frames.run0 : frames.run1);
         }
         const isRun = state.animState === 'run';
         bounceY = Math.abs(Math.sin(walkPhase)) * (isRun ? 0.36 : 0.2);
@@ -303,7 +319,7 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
         targetSquashY = 1.0 + Math.cos(walkPhase * 2) * (isRun ? 0.08 : 0.04);
         spinAngle = 0;
       } else {
-        setFrame(facingBack ? frames.back0 : frames.front0);
+        setFrame(facingBack ? frames.back0 : frames.idle);
         targetRoll = Math.sin(elapsed * 2.4) * 0.025;
         spinAngle = 0;
       }

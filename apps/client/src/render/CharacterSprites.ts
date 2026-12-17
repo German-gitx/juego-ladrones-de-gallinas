@@ -144,7 +144,7 @@ const PALETTES: Record<string, CharPalette> = {
 export function createRivalSpriteTexture(
   characterId: CharacterId,
   stride: 0 | 1,
-  view: 'front' | 'back' = 'front'
+  view: 'idle' | 'front' | 'back' = 'front'
 ): THREE.CanvasTexture {
   const key = `__rival_hq_${characterId}_${view}_${stride}`;
   const cached = charTexCache.get(key);
@@ -195,7 +195,8 @@ export function createRivalSpriteTexture(
 
   ctx.clearRect(0, 0, 512, 512);
   ctx.save();
-  const hop = stride === 0 ? -10 : 6;
+  const isIdle = view === 'idle';
+  const hop = isIdle ? 0 : stride === 0 ? -10 : 6;
   const lean = view === 'front' ? (stride === 0 ? 0.05 : -0.04) : 0;
   ctx.translate(256, 274 + hop);
   ctx.rotate(lean);
@@ -213,11 +214,11 @@ export function createRivalSpriteTexture(
     }, 8.5);
   }
 
-  // Piernas y botas con brillo y suela (zancada dinámica)
-  const lOff = stride === 0 ? -28 : 22;
-  const rOff = stride === 0 ? 24 : -26;
-  const lLift = stride === 0 ? -10 : 4;
-  const rLift = stride === 0 ? 4 : -10;
+  // Piernas y botas: en reposo ('idle') ambos pies firmes en el suelo; al correr zancada dinámica
+  const lOff = isIdle ? 0 : stride === 0 ? -28 : 22;
+  const rOff = isIdle ? 0 : stride === 0 ? 24 : -26;
+  const lLift = isIdle ? 0 : stride === 0 ? -10 : 4;
+  const rLift = isIdle ? 0 : stride === 0 ? 4 : -10;
 
   // Pierna izquierda
   drawShaded(pal.pants, pal.pantsDark, -32 + lOff * 0.4, 108 + lLift, 52, () => {
@@ -244,9 +245,9 @@ export function createRivalSpriteTexture(
   ctx.ellipse(26 + rOff * 0.55, 144 + rLift, 13, 6, -0.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Brazos expresivos con mangas y manos redondeadas
-  const lArmY = stride === 0 ? -16 : 14;
-  const rArmY = stride === 0 ? 14 : -16;
+  // Brazos expresivos: relajados a los lados en reposo, balanceándose al correr
+  const lArmY = isIdle ? 4 : stride === 0 ? -16 : 14;
+  const rArmY = isIdle ? 4 : stride === 0 ? 14 : -16;
   drawShaded(pal.shirt, pal.shirtDark, -80, 14 + lArmY, 46, () => {
     ctx.ellipse(-80, 14 + lArmY, 26, 40, 0.42, 0, Math.PI * 2);
   });
@@ -273,7 +274,7 @@ export function createRivalSpriteTexture(
   drawFlat('#4a260e', () => {
     ctx.roundRect(-68, 20, 136, 16, 6);
   }, 6);
-  if (view === 'front') {
+  if (view !== 'back') {
     drawShaded('#ffe066', '#cc8e12', 0, 28, 18, () => {
       ctx.roundRect(-16, 17, 32, 22, 6);
     }, 5);
@@ -327,7 +328,7 @@ export function createRivalSpriteTexture(
     drawShaded(pal.hat, pal.hatDark, 0, -88, 86, () => {
       ctx.ellipse(0, -88, 78, 70, 0, 0, Math.PI * 2);
     });
-    if (view === 'front') {
+    if (view !== 'back') {
       drawShaded(pal.skin, pal.skinShadow, 0, -90, 56, () => {
         ctx.roundRect(-52, -110, 104, 38, 16);
       }, 7);
@@ -385,7 +386,7 @@ export function createRivalSpriteTexture(
     ctx.arc(-8, -172, 11, 0, Math.PI * 2);
     ctx.arc(22, -150, 8, 0, Math.PI * 2);
     ctx.fill();
-    if (view === 'front') {
+    if (view !== 'back') {
       drawShaded(pal.hair, '#cbd5e1', 0, -24, 52, () => {
         ctx.moveTo(-48, -46);
         ctx.quadraticCurveTo(0, 22, 48, -46);
@@ -412,7 +413,7 @@ export function createRivalSpriteTexture(
     drawShaded(pal.accent, '#b8860b', 0, -158, 18, () => {
       ctx.arc(0, -158, 15, 0, Math.PI * 2);
     }, 5);
-    if (view === 'front') {
+    if (view !== 'back') {
       drawShaded(pal.hair, '#080605', 0, -34, 60, () => {
         ctx.ellipse(0, -38, 60, 30, 0, 0, Math.PI);
       }, 7);
@@ -492,7 +493,7 @@ export function createRivalSpriteTexture(
       }, 5);
     }
   } else if (characterId === 'capitan') {
-    if (view === 'front') {
+    if (view !== 'back') {
       drawShaded(pal.accent, '#d4a72c', 0, -94, 62, () => {
         ctx.roundRect(-60, -106, 120, 28, 12);
       }, 6);
@@ -529,7 +530,7 @@ export function createRivalSpriteTexture(
         ctx.arc(sx, -140, 21, 0, Math.PI * 2);
       }, 6);
     }
-    if (view === 'front') {
+    if (view !== 'back') {
       drawShaded(pal.hair, '#0f1214', 0, -92, 62, () => {
         ctx.roundRect(-62, -106, 124, 30, 14);
       }, 5);
@@ -547,8 +548,8 @@ export function createRivalSpriteTexture(
     ctx.fill();
   }
 
-  // Rostro de alta expresividad (estilo Don Pancho) solo en vista frontal
-  if (view === 'front') {
+  // Rostro de alta expresividad (estilo Don Pancho) en vista frontal y reposo
+  if (view !== 'back') {
     // Mejillas sonrojadas con degradado suave
     const drawBlush = (bx: number): void => {
       const bg = ctx.createRadialGradient(bx, -66, 2, bx, -66, 18);

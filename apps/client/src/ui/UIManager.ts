@@ -9,6 +9,7 @@ import type {
 } from '@chicken-heist/shared';
 import { CHARACTER_CONFIGS, getGameModeDefinition, type FarmMapConfig } from '@chicken-heist/game-config';
 import type { EffectiveQualityTier } from '../render/QualityManager.js';
+import { getCharacterPortraitUrl } from './CharacterPortraits.js';
 
 export interface DiagnosticsData {
   fps: number;
@@ -279,10 +280,8 @@ export class UIManager {
       const carryHtml = isPrimary && !isSpectator
         ? `<span class="carry-badge">${p.carriedChickens}/${p.maxCarry}</span>`
         : '';
-      const avatarHtml =
-        isPrimary && p.characterId === 'pancho'
-          ? `<div class="portrait-frame"><img src="/ui/portrait_pancho.jpg" alt="${p.name}" class="portrait-img" /></div>`
-          : `<span class="mini-badge">${p.name.charAt(0).toUpperCase()}</span>`;
+      const avatarUrl = getCharacterPortraitUrl(p.characterId);
+      const avatarHtml = `<div class="portrait-frame"><img src="${avatarUrl}" alt="${p.name}" class="portrait-img" /></div>`;
       return `
         <div class="player-pill ${isPrimary ? '' : 'pill-compact'}" style="background:${p.colorCss}">
           ${avatarHtml}

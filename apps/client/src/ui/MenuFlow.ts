@@ -14,6 +14,7 @@ import {
   SCENARIOS,
 } from '@chicken-heist/game-config';
 import { IntroPlayer } from './IntroPlayer.js';
+import { getCharacterPortraitUrl } from './CharacterPortraits.js';
 
 export interface MatchLaunchConfig {
   mode: GameModeId;
@@ -197,8 +198,13 @@ export class MenuFlowController {
     this.charCards.innerHTML = ALL_PLAYABLE_CHARACTER_IDS
       .map((cid) => {
         const c = CHARACTER_CONFIGS[cid];
+        const url = getCharacterPortraitUrl(cid, () => {
+          const img = this.charCards.querySelector(`[data-char="${cid}"] img`) as HTMLImageElement | null;
+          if (img) img.src = getCharacterPortraitUrl(cid);
+        });
         return `
         <button type="button" class="choice-card char-card" data-char="${cid}">
+          <img src="${url}" alt="${c.displayName}" class="wiz-char-avatar" loading="lazy" />
           <strong>${c.displayName}</strong>
           <small>${c.roleTitle}</small>
           <span>${c.abilityName} (${c.abilityCooldown}s)</span>
