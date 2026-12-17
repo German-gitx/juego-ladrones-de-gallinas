@@ -383,7 +383,7 @@ export class GameApp {
     this.baseHemiIntensity = this.hemiLight.intensity;
     this.baseBgHex = (this.scene.background as THREE.Color).getHex();
 
-    // Partículas ligeras de clima (nieve o lluvia)
+    // Partículas ambientales específicas por escenario y clima (nieve, lluvia, brasas, confeti, arena, luciérnagas)
     if (this.weatherPoints) {
       this.scene.remove(this.weatherPoints);
       this.weatherPoints.geometry.dispose();
@@ -391,8 +391,24 @@ export class GameApp {
       this.weatherPoints = null;
     }
     this.weatherKind = weather;
-    if (weather === 'snow' || weather === 'rain') {
-      const count = weather === 'snow' ? 360 : 420;
+    const sid = this.activeMap.scenarioId;
+    const fxMode =
+      weather === 'snow' || sid === 'granja-congelada' || sid === 'navidad-granja'
+        ? 'snow'
+        : weather === 'rain' || sid === 'barco-pirata'
+          ? 'rain'
+          : sid === 'el-volcan' || sid === 'valle-jurasico'
+            ? 'embers'
+            : sid === 'reino-dulces' || sid === 'parque-diversiones'
+              ? 'confetti'
+              : sid === 'invasion-extraterrestre' || sid === 'granja-embrujada' || sid === 'castillo-encantado'
+                ? 'magic'
+                : sid === 'desierto-egipcio' || sid === 'viejo-oeste' || sid === 'tren-carga' || sid === 'los-tejados'
+                  ? 'wind'
+                  : 'none';
+
+    if (fxMode !== 'none') {
+      const count = 340;
       const positions = new Float32Array(count * 3);
       const span = this.activeMap.halfSize * 2.2;
       for (let i = 0; i < count; i++) {
@@ -402,13 +418,22 @@ export class GameApp {
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const colorMap: Record<string, number> = {
+        snow: 0xffffff,
+        rain: 0xa3d8ff,
+        embers: 0xff6b2b,
+        confetti: 0xff85c0,
+        magic: 0x55efc4,
+        wind: 0xf6d88b,
+      };
       const mat = new THREE.PointsMaterial({
-        color: weather === 'snow' ? 0xffffff : 0xa3d8ff,
-        size: weather === 'snow' ? 0.55 : 0.32,
+        color: colorMap[fxMode] ?? 0xffffff,
+        size: fxMode === 'rain' ? 0.34 : 0.62,
         transparent: true,
-        opacity: weather === 'snow' ? 0.85 : 0.65,
+        opacity: fxMode === 'rain' ? 0.65 : 0.88,
       });
       this.weatherPoints = new THREE.Points(geo, mat);
+      this.weatherPoints.userData.fxMode = fxMode;
       this.scene.add(this.weatherPoints);
     }
   }
@@ -563,13 +588,23 @@ export class GameApp {
 
   private syncEntityVisuals(snap: SimulationSnapshot): void {
 
-    for (const p of snap.players) {
-      if (!this.playerRigs.has(p.id)) {
-        const rig = createCharacterRig(p, p.colorHex);
-        this.playerRigs.set(p.id, rig);
-        this.scene.add(rig.root);
+      // 1. Prune stale player rigs (corrige el bug de Don Pancho fantasma al cambiar a otro personaje/online)
+      const livePlayerIds = new Set<string>();
+      for (const p of snap.players) {
+        livePlayerIds.add(p.id);
+        if (!this.playerRigs.has(p.id)) {
+          const rig = createCharacterRig(p, p.colorHex);
+          this.playerRigs.set(p.id, rig);
+          this.scene.add(rig.root);
+        }
       }
-    }
+      for (const [id, rig] of this.playerRigs.entries()) {
+        if (!livePlayerIds.has(id)) {
+          this.scene.remove(rig.root);
+          rig.dispose();
+          this.playerRigs.delete(id);
+        }
+      }
 
     const liveChickenIds = new Set<string>();
     for (const c of snap.chickens) {
@@ -758,14 +793,26 @@ export class GameApp {
       this.qualityManager.getSettings().enableSway
     );
 
-    // Animar nieve o lluvia si está activa
+    // Animar partículas temáticas del escenario (nieve, lluvia, brasas subiendo, viento lateral, magia)
     if (this.weatherPoints) {
       const posAttr = this.weatherPoints.geometry.attributes.position as THREE.BufferAttribute;
-      const fallSpeed = this.weatherKind === 'snow' ? 4.2 : 19.5;
+      const fxMode = (this.weatherPoints.userData.fxMode as string) || this.weatherKind;
+      const span = this.activeMap.halfSize * 2.2;
       for (let i = 0; i < posAttr.count; i++) {
-        let y = posAttr.getY(i) - fallSpeed * frameDt;
-        if (y < 0) y = 26;
-        posAttr.setY(i, y);
+        let x = posAttr.getX(i);
+        let y = posAttr.getY(i);
+        if (fxMode === 'embers' || fxMode === 'magic') {
+          y += (fxMode === 'embers' ? 4.8 : 1.8) * frameDt;
+          if (y > 26) y = 0.5;
+        } else if (fxMode === 'wind') {
+          x += 18 * frameDt;
+          if (x > span * 0.5) x = -span * 0.5;
+        } else {
+          const fallSpeed = fxMode === 'rain' ? 19.5 : 4.2;
+          y -= fallSpeed * frameDt;
+          if (y < 0) y = 26;
+        }
+        posAttr.setXYZ(i, x, y, posAttr.getZ(i));
       }
       posAttr.needsUpdate = true;
     }

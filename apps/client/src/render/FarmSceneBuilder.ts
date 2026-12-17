@@ -8,6 +8,7 @@ import {
   sampleBridgeDeckY,
 } from '@chicken-heist/simulation';
 import { createFarmMaterials, type FarmMaterialLibrary } from './materials.js';
+import { buildScenarioDecorations } from './ScenarioEnvironmentBuilder.js';
 
 export interface BuiltFarmScene {
   readonly group: THREE.Group;
@@ -217,16 +218,21 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     rPos.setY(i, map.river.waterSurfaceY);
   }
   riverGeo.computeVertexNormals();
-  const riverMat = map.isFrozen
-    ? trackMat(
-        new THREE.MeshToonMaterial({
-          color: 0xa8e6ff,
-          transparent: true,
-          opacity: 0.9,
-          gradientMap: mats.toonGradient,
-        })
-      )
-    : mats.waterShader;
+  const isLava = map.scenarioId === 'el-volcan';
+  const isAlien = map.scenarioId === 'invasion-extraterrestre';
+  const riverMat =
+    map.scenarioId === 'la-granja'
+      ? mats.waterShader
+      : trackMat(
+          new THREE.MeshToonMaterial({
+            color: scenTheme.riverHex,
+            emissive: isLava ? 0xff4500 : isAlien ? 0x7b2cbf : 0x000000,
+            emissiveIntensity: isLava ? 0.72 : isAlien ? 0.45 : 0,
+            transparent: !isLava && map.scenarioId !== 'reino-dulces',
+            opacity: map.isFrozen ? 0.9 : 0.88,
+            gradientMap: mats.toonGradient,
+          })
+        );
   const riverMesh = new THREE.Mesh(riverGeo, riverMat);
   group.add(riverMesh);
 
@@ -1362,6 +1368,14 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   }
 
   // =========================================================================
+  // Decoraciones y arquitectura 3D exclusiva para cada uno de los 16 escenarios
+  const scenarioDecor = buildScenarioDecorations(map);
+  group.add(scenarioDecor.group);
+  if (scenarioDecor.hideDefaultBarnAndWindmill) {
+    barnGroup.visible = false;
+    windmillGroup.visible = false;
+  }
+
   // 12. GRUPO DE DEPURACIÓN DE COLISIONES (ACTIVABLE CON F3)
   // =========================================================================
   const debugGroup = new THREE.Group();
@@ -1403,6 +1417,16 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
         }
       }
 
+      for (const anim of scenarioDecor.animatedNodes) {
+        if (anim.kind === 'spin') {
+          anim.node.rotation.y = elapsed * anim.speed;
+        } else if (anim.kind === 'spinZ') {
+          anim.node.rotation.z = elapsed * anim.speed;
+        } else {
+          anim.node.position.y = anim.baseY + Math.sin(elapsed * anim.speed) * 0.65;
+        }
+      }
+
       for (const cloud of clouds) {
         cloud.mesh.position.x += cloud.speed * 0.016;
         if (cloud.mesh.position.x > 96) {
@@ -1414,6 +1438,7 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
       debugGroup.visible = visible;
     },
     dispose(): void {
+      scenarioDecor.dispose();
       mats.dispose();
       for (const g of geometries) g.dispose();
       for (const m of extraMaterials) m.dispose();
