@@ -62,32 +62,59 @@ export class SoundManager {
 
   private bindAutoUnlock(): void {
     const unlock = (): void => {
-      this.ensureContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
-      if (!this.unlocked) {
-        this.unlocked = true;
-        this.startMusicLoop();
-      }
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-      window.removeEventListener('touchstart', unlock);
+      this.unlockFromUserGesture();
     };
 
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('touchend', unlock, { passive: true });
+    window.addEventListener('click', unlock, { passive: true });
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
-    window.addEventListener('touchstart', unlock, { passive: true });
 
-    // Gestión móvil: suspender/reanudar AudioContext al cambiar de app o bloquear pantalla
+    // Gestión móvil (iOS/Android): suspender al ocultar y reanudar al volver
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden && this.ctx.state === 'running') {
         void this.ctx.suspend();
-      } else if (!document.hidden && !this.settings.muted && this.ctx.state === 'suspended') {
+      } else if (!document.hidden && !this.settings.muted && this.ctx.state !== 'running') {
         void this.ctx.resume();
       }
     });
+  }
+
+  /**
+   * Desbloqueo compatible con iPhone Safari y Chrome Android:
+   * - Crea/reanuda AudioContext dentro de touchend/click.
+   * - Dispara un buffer silencioso de 1 muestra para despertar el hardware de audio en iOS.
+   * - Mantiene los listeners activos hasta confirmar state === 'running'.
+   */
+  public unlockFromUserGesture(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    if (ctx.state !== 'running') {
+      void ctx.resume().then(() => {
+        if (!this.unlocked) {
+          this.unlocked = true;
+          this.startMusicLoop();
+        }
+      });
+      // Truco estándar de iOS Safari: reproducir 1 muestra silenciosa dentro del gesto táctil
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // Ignorar si ya estaba desbloqueado
+      }
+    }
+
+    if (!this.unlocked) {
+      this.unlocked = true;
+      this.startMusicLoop();
+    }
   }
 
   public setScenarioTrack(scenarioId: ScenarioId): void {
@@ -168,6 +195,7 @@ export class SoundManager {
   }
 
   public toggleMute(): boolean {
+    this.unlockFromUserGesture();
     this.setMuted(!this.settings.muted);
     return this.settings.muted;
   }
