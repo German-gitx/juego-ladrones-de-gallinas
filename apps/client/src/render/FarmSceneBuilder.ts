@@ -133,8 +133,16 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   const dirtWarm = new THREE.Color(map.isFrozen ? 0xc2d6e8 : 0xd9ae6c);
   const dirtEdge = new THREE.Color(map.isFrozen ? 0xb0c8de : 0xc49a5c);
   const sandBank = new THREE.Color(map.isFrozen ? 0xcfe8ff : 0xe5cb8e);
+  const isFarmVisual =
+    map.scenarioId === 'la-granja' ||
+    map.scenarioId === 'granja-congelada' ||
+    map.scenarioId === 'navidad-granja' ||
+    map.scenarioId === 'granja-embrujada';
+
   const scenTheme = getScenarioDefinition(map.scenarioId);
   const tintGround = new THREE.Color(scenTheme.groundHex);
+  const tintGroundDark = tintGround.clone().multiplyScalar(0.84);
+  const tintPath = tintGround.clone().lerp(new THREE.Color(0xfff5e0), 0.25);
   const riverBed = new THREE.Color(scenTheme.riverHex).multiplyScalar(0.75);
   const tmpColor = new THREE.Color();
 
@@ -145,31 +153,38 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     posAttr.setY(i, y);
 
     const n = fbm2D(x, z) * 0.5 + 0.5;
-    tmpColor.copy(grassRich).lerp(grassBright, n);
-    if (n > 0.62) {
-      tmpColor.lerp(grassWarm, (n - 0.62) * 1.4);
-    }
-
-    // Caminos de tierra irregulares con transición suave
-    const roadW = getDirtRoadWeight(x, z);
-    if (roadW > 0.02) {
-      const roadShade = fbm2D(x * 1.7, z * 1.7) * 0.5 + 0.5;
-      const roadCol = tmpColor.clone().copy(dirtEdge).lerp(dirtWarm, roadShade);
-      tmpColor.lerp(roadCol, roadW * 0.88);
+    if (isFarmVisual) {
+      tmpColor.copy(grassRich).lerp(grassBright, n);
+      if (n > 0.62) {
+        tmpColor.lerp(grassWarm, (n - 0.62) * 1.4);
+      }
+      const roadW = getDirtRoadWeight(x, z);
+      if (roadW > 0.02) {
+        const roadShade = fbm2D(x * 1.7, z * 1.7) * 0.5 + 0.5;
+        const roadCol = tmpColor.clone().copy(dirtEdge).lerp(dirtWarm, roadShade);
+        tmpColor.lerp(roadCol, roadW * 0.88);
+      }
+    } else {
+      // Escenario completamente distinto a La Granja: paleta pura del bioma (sin césped verde)
+      tmpColor.copy(tintGroundDark).lerp(tintGround, n);
+      const roadW = getDirtRoadWeight(x, z);
+      if (roadW > 0.02) {
+        tmpColor.lerp(tintPath, roadW * 0.55);
+      }
     }
 
     // Orillas naturales y lecho del río
     const riverZ = getRiverCenterZ(map, x);
     const localHalfW = getRiverHalfWidth(map, x);
     const distRiver = Math.abs(z - riverZ);
-    if (distRiver < localHalfW + 2.4) {
+    if (distRiver < localHalfW + 2.4 && isFarmVisual) {
       const bankT = Math.max(0, 1 - distRiver / (localHalfW + 2.4));
       tmpColor.lerp(sandBank, Math.min(1, bankT * 1.25));
     }
     if (distRiver < localHalfW - 0.25) {
-      tmpColor.lerp(riverBed, 0.78);
-    } else if (map.scenarioId !== 'la-granja' && !map.isFrozen) {
-      tmpColor.lerp(tintGround, 0.65);
+      tmpColor.lerp(riverBed, 0.82);
+    } else if (map.scenarioId === 'granja-embrujada') {
+      tmpColor.lerp(tintGround, 0.72);
     }
 
     colors[i * 3] = tmpColor.r;
@@ -180,7 +195,7 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
 
-  // Cargar textura hand-painted de césped generada (fallback a textura procedural)
+  // Cargar textura hand-painted de césped ÚNICAMENTE para La Granja
   const texLoader = new THREE.TextureLoader();
   const handPaintedGrass = texLoader.load('/textures/grass_handpainted.jpg');
   handPaintedGrass.wrapS = THREE.RepeatWrapping;
@@ -191,7 +206,7 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
 
   const terrainMat = trackMat(
     new THREE.MeshToonMaterial({
-      map: map.isFrozen ? undefined : handPaintedGrass,
+      map: map.scenarioId === 'la-granja' ? handPaintedGrass : undefined,
       vertexColors: true,
       gradientMap: mats.toonGradient,
     })
@@ -903,7 +918,7 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   const carrotBodyGeo = trackGeo(new THREE.ConeGeometry(0.14, 0.34, 8));
   const frondGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.48, 6));
 
-  for (const crop of map.crops) {
+  for (const crop of isFarmVisual ? map.crops : []) {
     const cy = sampleBaseTerrainY(map, crop.x, crop.z);
     // Parcela con surcos de tierra
     const bedBase = new THREE.Mesh(
@@ -1045,7 +1060,7 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
   const canopyPuffGeo = trackGeo(new THREE.IcosahedronGeometry(1.45, 2));
   const bushGeo = trackGeo(new THREE.IcosahedronGeometry(0.72, 1));
 
-  for (const prop of map.props) {
+  for (const prop of isFarmVisual ? map.props : []) {
     const py = sampleBaseTerrainY(map, prop.x, prop.z);
     const holder = new THREE.Group();
     holder.position.set(prop.x, py, prop.z);
@@ -1233,78 +1248,74 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     return mesh;
   };
 
-  addInstanced(trackGeo(new THREE.ConeGeometry(0.18, 0.42, 5)), mats.foliageWarm, grassTuftMatrices);
-  addInstanced(
-    trackGeo(new THREE.DodecahedronGeometry(0.16, 0)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })),
-    flowerWhiteMatrices
-  );
-  addInstanced(
-    trackGeo(new THREE.DodecahedronGeometry(0.16, 0)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xffe047, roughness: 0.5 })),
-    flowerYellowMatrices
-  );
-  addInstanced(trackGeo(new THREE.DodecahedronGeometry(0.55, 1)), mats.stone, pathStoneMatrices);
-  addInstanced(
-    trackGeo(new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)),
-    mats.tomato,
-    mushroomMatrices
-  );
-  addInstanced(
-    trackGeo(new THREE.CylinderGeometry(0.04, 0.08, 1.05, 5)),
-    mats.foliageMid,
-    reedMatrices,
-    true
-  );
+  if (isFarmVisual) {
+    addInstanced(trackGeo(new THREE.ConeGeometry(0.18, 0.42, 5)), mats.foliageWarm, grassTuftMatrices);
+    addInstanced(
+      trackGeo(new THREE.DodecahedronGeometry(0.16, 0)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })),
+      flowerWhiteMatrices
+    );
+    addInstanced(
+      trackGeo(new THREE.DodecahedronGeometry(0.16, 0)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xffe047, roughness: 0.5 })),
+      flowerYellowMatrices
+    );
+    addInstanced(trackGeo(new THREE.DodecahedronGeometry(0.55, 1)), mats.stone, pathStoneMatrices);
+    addInstanced(
+      trackGeo(new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)),
+      mats.tomato,
+      mushroomMatrices
+    );
+    addInstanced(
+      trackGeo(new THREE.CylinderGeometry(0.04, 0.08, 1.05, 5)),
+      mats.foliageMid,
+      reedMatrices,
+      true
+    );
 
-  // =========================================================================
-  // 10B. CULTIVOS EXTERIORES EN LAS 4 ESQUINAS (TRIGO DORADO Y HUERTOS)
-  //      Llenan el 100% de la pantalla en vista isométrica como un diorama vivo
-  // =========================================================================
-  const wheatMatrices: THREE.Matrix4[] = [];
-  const outerBushMatrices: THREE.Matrix4[] = [];
-  // Campo de trigo dorado fuera de la cerca (sur-oeste / borde exterior)
-  for (let wx = -54; wx <= -42; wx += 1.45) {
-    for (let wz = 8; wz <= 36; wz += 1.45) {
-      const wy = sampleBaseTerrainY(map, wx, wz);
-      dummy.position.set(wx + (rng() - 0.5) * 0.35, wy + 0.65, wz + (rng() - 0.5) * 0.35);
-      dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI, (rng() - 0.5) * 0.16);
-      const s = 0.85 + rng() * 0.35;
-      dummy.scale.set(s, s, s);
+    const wheatMatrices: THREE.Matrix4[] = [];
+    const outerBushMatrices: THREE.Matrix4[] = [];
+    for (let wx = -54; wx <= -42; wx += 1.45) {
+      for (let wz = 8; wz <= 36; wz += 1.45) {
+        const wy = sampleBaseTerrainY(map, wx, wz);
+        dummy.position.set(wx + (rng() - 0.5) * 0.35, wy + 0.65, wz + (rng() - 0.5) * 0.35);
+        dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI, (rng() - 0.5) * 0.16);
+        const s = 0.85 + rng() * 0.35;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        wheatMatrices.push(dummy.matrix.clone());
+      }
+    }
+    for (let i = 0; i < 110; i++) {
+      const side = i % 4;
+      let ox = 0;
+      let oz = 0;
+      if (side === 0) {
+        ox = -43 - rng() * 14;
+        oz = -38 + rng() * 36;
+      } else if (side === 1) {
+        ox = 43 + rng() * 14;
+        oz = -38 + rng() * 76;
+      } else if (side === 2) {
+        ox = -38 + rng() * 76;
+        oz = 43 + rng() * 14;
+      } else {
+        ox = -38 + rng() * 76;
+        oz = -43 - rng() * 14;
+      }
+      const rZ = getRiverCenterZ(map, ox);
+      if (Math.abs(oz - rZ) < getRiverHalfWidth(map, ox) + 2.5) continue;
+      const oy = sampleBaseTerrainY(map, ox, oz);
+      dummy.position.set(ox, oy + 0.55, oz);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      const s = 0.85 + rng() * 0.85;
+      dummy.scale.set(s * 1.15, s * 0.85, s);
       dummy.updateMatrix();
-      wheatMatrices.push(dummy.matrix.clone());
+      outerBushMatrices.push(dummy.matrix.clone());
     }
+    addInstanced(trackGeo(new THREE.ConeGeometry(0.28, 1.35, 6)), mats.wheat, wheatMatrices);
+    addInstanced(trackGeo(new THREE.IcosahedronGeometry(0.82, 1)), mats.foliageLight, outerBushMatrices);
   }
-  // Arbustos y cultivos frondosos rodeando los otros 3 lados exteriores de la cerca
-  for (let i = 0; i < 110; i++) {
-    const side = i % 4;
-    let ox = 0;
-    let oz = 0;
-    if (side === 0) {
-      ox = -43 - rng() * 14;
-      oz = -38 + rng() * 36;
-    } else if (side === 1) {
-      ox = 43 + rng() * 14;
-      oz = -38 + rng() * 76;
-    } else if (side === 2) {
-      ox = -38 + rng() * 76;
-      oz = 43 + rng() * 14;
-    } else {
-      ox = -38 + rng() * 76;
-      oz = -43 - rng() * 14;
-    }
-    const rZ = getRiverCenterZ(map, ox);
-    if (Math.abs(oz - rZ) < getRiverHalfWidth(map, ox) + 2.5) continue;
-    const oy = sampleBaseTerrainY(map, ox, oz);
-    dummy.position.set(ox, oy + 0.55, oz);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-    const s = 0.85 + rng() * 0.85;
-    dummy.scale.set(s * 1.15, s * 0.85, s);
-    dummy.updateMatrix();
-    outerBushMatrices.push(dummy.matrix.clone());
-  }
-  addInstanced(trackGeo(new THREE.ConeGeometry(0.28, 1.35, 6)), mats.wheat, wheatMatrices);
-  addInstanced(trackGeo(new THREE.IcosahedronGeometry(0.82, 1)), mats.foliageLight, outerBushMatrices);
 
   // =========================================================================
   // 11. COLINAS REDONDEADAS DE FONDO Y NUBES CARTOON

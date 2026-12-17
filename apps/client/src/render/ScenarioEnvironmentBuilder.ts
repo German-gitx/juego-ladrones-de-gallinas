@@ -319,6 +319,110 @@ export function buildScenarioDecorations(map: FarmMapConfig): ScenarioDecoration
     }
   }
 
+  // =========================================================================
+  // DECORACIÓN INTERIOR DE LA ARENA (reemplaza cultivos y fardos de granja)
+  // =========================================================================
+  const isNonFarm =
+    sid !== 'granja-congelada' && sid !== 'navidad-granja' && sid !== 'granja-embrujada';
+
+  if (isNonFarm) {
+    // Reemplazar cada parcela de cultivo con un elemento icónico 3D del bioma
+    for (let i = 0; i < map.crops.length; i++) {
+      const zone = map.crops[i]!;
+      const zx = zone.x;
+      const zz = zone.z;
+
+      if (sid === 'el-volcan' || sid === 'valle-jurasico') {
+        // Cráteres/géiseres humeantes con brillo de magma
+        const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.1, 0.45, 8, 16)), toon(0x3a2d2f));
+        ring.rotation.x = Math.PI * 0.5;
+        ring.position.set(zx, 0.25, zz);
+        const core = new THREE.Mesh(
+          trackGeo(new THREE.CircleGeometry(1.85, 14)),
+          toon(sid === 'el-volcan' ? 0xff5400 : 0x2ec4b6, sid === 'el-volcan' ? 0xff4500 : 0x00b4d8, 0.85)
+        );
+        core.rotation.x = -Math.PI * 0.5;
+        core.position.set(zx, 0.16, zz);
+        group.add(ring, core);
+      } else if (sid === 'invasion-extraterrestre') {
+        // Plataformas holográficas alienígenas con cristales flotantes
+        const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.4, 2.7, 0.35, 12)), toon(0x3a2b7a));
+        pad.position.set(zx, 0.18, zz);
+        const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.2, 0.12, 8, 18)), toon(0x55efc4, 0x00e5e8, 0.9));
+        halo.rotation.x = Math.PI * 0.5;
+        halo.position.set(zx, 0.4, zz);
+        const orb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.95, 0)), toon(0x9b5de5, 0x7b2cbf, 0.7));
+        orb.position.set(zx, 2.2, zz);
+        group.add(pad, halo, orb);
+        animatedNodes.push({ node: orb, kind: 'bob', speed: 2.6 + i * 0.4, baseY: 2.2 });
+      } else if (sid === 'reino-dulces') {
+        // Cupcakes gigantes y gomitas de colores dentro de la arena
+        const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.7, 1.3, 1.4, 12)), toon(0xf4a261));
+        base.position.set(zx, 0.7, zz);
+        const icingColors = [0xff5ca8, 0x4cc9f0, 0xffe047, 0x9b5de5];
+        const icing = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.75, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)), toon(icingColors[i % icingColors.length]!));
+        icing.position.set(zx, 1.35, zz);
+        const cherry = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.42, 8, 8)), toon(0xe63946));
+        cherry.position.set(zx, 3.1, zz);
+        group.add(base, icing, cherry);
+      } else if (sid === 'desierto-egipcio') {
+        // Pilares de arenisca egipcios y vasijas doradas
+        const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.8, 0.95, 3.8, 10)), toon(0xe2b866));
+        col.position.set(zx, 1.9, zz);
+        const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.5, 2.2)), toon(0xc99a44));
+        cap.position.set(zx, 3.9, zz);
+        group.add(col, cap);
+      } else if (sid === 'viejo-oeste') {
+        // Ruedas de carreta y rocas del cañón rojizo
+        const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(1.7, 0)), toon(0xb5653b));
+        rock.scale.set(1.3, 0.85, 1.1);
+        rock.position.set(zx, 0.95, zz);
+        group.add(rock);
+      } else if (sid === 'barco-pirata') {
+        // Cofres del tesoro pirata con monedas doradas
+        const chest = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 1.3, 1.5)), toon(0x7c451f));
+        chest.position.set(zx, 0.65, zz);
+        const gold = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.4, 1.2)), toon(0xffd43b, 0xffaa00, 0.45));
+        gold.position.set(zx, 1.4, zz);
+        group.add(chest, gold);
+      } else if (sid === 'isla-tropical') {
+        // Sombrillas playeras coloridas
+        const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6)), toon(0xffffff));
+        pole.position.set(zx, 1.6, zz);
+        const umbColors = [0xff595e, 0x1982c4, 0xffca3a, 0x8ac926];
+        const top = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.4, 1.1, 8)), toon(umbColors[i % umbColors.length]!));
+        top.position.set(zx, 3.2, zz);
+        group.add(pole, top);
+      } else if (sid === 'castillo-encantado') {
+        // Braseros medievales de piedra con llama naranja brillante
+        const ped = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.75, 1.0, 2.0, 8)), toon(0x5b6475));
+        ped.position.set(zx, 1.0, zz);
+        const flame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.7, 1.5, 7)), toon(0xff7b00, 0xff5400, 0.9));
+        flame.position.set(zx, 2.7, zz);
+        group.add(ped, flame);
+        animatedNodes.push({ node: flame, kind: 'bob', speed: 5.5, baseY: 2.7 });
+      } else if (sid === 'parque-diversiones') {
+        // Racimos de globos festivos flotantes
+        const bColors = [0xe63946, 0x4cc9f0, 0xffe047, 0xff5ca8];
+        const cluster = new THREE.Group();
+        cluster.position.set(zx, 3.6, zz);
+        for (let k = 0; k < 3; k++) {
+          const bal = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.85, 10, 10)), toon(bColors[(i + k) % bColors.length]!));
+          bal.position.set((k - 1) * 0.95, k === 1 ? 0.6 : 0, 0);
+          cluster.add(bal);
+        }
+        group.add(cluster);
+        animatedNodes.push({ node: cluster, kind: 'bob', speed: 2.2 + i * 0.3, baseY: 3.6 });
+      } else if (sid === 'tren-carga' || sid === 'los-tejados') {
+        // Contenedores metálicos de carga o unidades de ventilación urbanas
+        const crateColors = sid === 'tren-carga' ? [0xc0392b, 0x2980b9, 0xd4ac0d, 0x27ae60] : [0x7f8c8d, 0x95a5a6];
+        const crate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 1.6, 2.0)), toon(crateColors[i % crateColors.length]!));
+        crate.position.set(zx, 0.8, zz);
+        group.add(crate);
+      }
+    }
+  }
+
   return {
     group,
     animatedNodes,
