@@ -13,7 +13,7 @@ export interface TouchControlPrefs {
 }
 
 export const DEFAULT_TOUCH_PREFS: TouchControlPrefs = {
-  mode: 'fixed',
+  mode: 'floating',
   buttonScale: 1,
   opacity: 0.9,
   leftHanded: false,
@@ -21,7 +21,7 @@ export const DEFAULT_TOUCH_PREFS: TouchControlPrefs = {
   vibration: true,
 };
 
-const TOUCH_PREFS_KEY = 'chicken_heist_touch_v1';
+const TOUCH_PREFS_KEY = 'chicken_heist_touch_v2';
 
 export function loadTouchPrefs(): TouchControlPrefs {
   try {
@@ -73,6 +73,8 @@ export class InputManager {
   private cameraTouchPointerId: number | null = null;
   private lastCameraTouchX = 0;
   private lastCameraTouchY = 0;
+  private readonly activeCanvasTouches = new Map<number, { x: number; y: number }>();
+  private lastPinchDist: number | null = null;
 
   private readonly cleanups: (() => void)[] = [];
 
@@ -159,21 +161,45 @@ export class InputManager {
       e.preventDefault();
     };
 
-    // Control táctil en el lienzo: Modalidad B (Joystick flotante), Modalidad C (Deslizamiento continuo) o cámara
+    const hideFloatingJoystick = (): void => {
+      this.joystickPointerId = null;
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+      if (this.joystickKnobEl) {
+        this.joystickKnobEl.style.transform = 'translate(-50%, -50%)';
+      }
+      if (this.joystickBaseEl && this.touchPrefs.mode !== 'fixed') {
+        this.joystickBaseEl.style.opacity = '0';
+      }
+    };
+
+    const computePinchDist = (): number | null => {
+      if (this.activeCanvasTouches.size !== 2) return null;
+      const pts = [...this.activeCanvasTouches.values()];
+      return Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
+    };
+
+    // Control táctil en el lienzo:
+    // - 2 dedos: zoom con pellizco (separar = acercar, unir = alejar)
+    // - 1 dedo en cualquier zona libre: joystick flotante (por defecto) o deslizamiento continuo
     const onCanvasPointerDown = (e: PointerEvent): void => {
       if (e.pointerType !== 'touch') return;
+      e.preventDefault();
+      this.activeCanvasTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Si hay 2 dedos en pantalla: activar pinch-to-zoom y pausar movimiento de palanca
+      if (this.activeCanvasTouches.size === 2) {
+        hideFloatingJoystick();
+        this.cameraTouchPointerId = null;
+        this.lastPinchDist = computePinchDist();
+        return;
+      }
+
+      if (this.activeCanvasTouches.size > 2) return;
+
       const mode = this.touchPrefs.mode;
-
-      // Modalidad B (flotante) en mitad izquierda (o derecha si zurdo) o Modalidad C (deslizamiento libre)
-      const isMoveZone =
-        mode === 'slide' ||
-        (mode === 'floating' &&
-          (this.touchPrefs.leftHanded
-            ? e.clientX > window.innerWidth * 0.45
-            : e.clientX < window.innerWidth * 0.55));
-
-      if (isMoveZone && this.joystickPointerId === null) {
-        e.preventDefault();
+      // En modo flotante o deslizamiento, aparecer donde el usuario oprima en cualquier parte libre
+      if ((mode === 'floating' || mode === 'slide') && this.joystickPointerId === null) {
         this.joystickPointerId = e.pointerId;
         this.joystickOriginX = e.clientX;
         this.joystickOriginY = e.clientY;
@@ -194,6 +220,24 @@ export class InputManager {
     };
 
     const onCanvasPointerMove = (e: PointerEvent): void => {
+      if (e.pointerType === 'touch' && this.activeCanvasTouches.has(e.pointerId)) {
+        this.activeCanvasTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Zoom con pellizco de 2 dedos (separar = acercar, unir = alejar)
+        if (this.activeCanvasTouches.size === 2) {
+          e.preventDefault();
+          const dist = computePinchDist();
+          if (dist !== null && this.lastPinchDist !== null) {
+            const delta = dist - this.lastPinchDist;
+            if (Math.abs(delta) > 0.5) {
+              this.callbacks.onZoom(-delta * 0.045);
+            }
+          }
+          this.lastPinchDist = dist;
+          return;
+        }
+      }
+
       if (e.pointerId === this.joystickPointerId && this.touchPrefs.mode !== 'fixed') {
         e.preventDefault();
         const maxRadius = 46;
@@ -225,16 +269,14 @@ export class InputManager {
     };
 
     const onCanvasPointerEnd = (e: PointerEvent): void => {
+      if (this.activeCanvasTouches.has(e.pointerId)) {
+        this.activeCanvasTouches.delete(e.pointerId);
+        if (this.activeCanvasTouches.size < 2) {
+          this.lastPinchDist = null;
+        }
+      }
       if (e.pointerId === this.joystickPointerId && this.touchPrefs.mode !== 'fixed') {
-        this.joystickPointerId = null;
-        this.touchMoveX = 0;
-        this.touchMoveZ = 0;
-        if (this.joystickKnobEl) {
-          this.joystickKnobEl.style.transform = 'translate(-50%, -50%)';
-        }
-        if (this.joystickBaseEl && this.touchPrefs.mode === 'floating') {
-          this.joystickBaseEl.style.opacity = '0';
-        }
+        hideFloatingJoystick();
       }
       if (e.pointerId === this.cameraTouchPointerId) {
         this.cameraTouchPointerId = null;
@@ -476,6 +518,8 @@ export class InputManager {
     this.isMouseDragging = false;
     this.joystickPointerId = null;
     this.cameraTouchPointerId = null;
+    this.activeCanvasTouches.clear();
+    this.lastPinchDist = null;
   }
 
   public dispose(): void {

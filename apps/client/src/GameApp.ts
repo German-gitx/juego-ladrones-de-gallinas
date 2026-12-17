@@ -262,9 +262,6 @@ export class GameApp {
     if (chkTouchLeft) chkTouchLeft.checked = initialTouch.leftHanded;
     if (chkAutoSprint) chkAutoSprint.checked = initialTouch.autoSprint;
     touchLayerEl?.classList.toggle('is-left-handed', initialTouch.leftHanded);
-    if (navigator.maxTouchPoints > 0) {
-      this.uiManager.setTouchControlsVisible(true);
-    }
 
     const applyTouchPrefs = (): void => {
       const next = {

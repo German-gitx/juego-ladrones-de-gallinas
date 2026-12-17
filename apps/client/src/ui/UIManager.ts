@@ -103,8 +103,13 @@ export class UIManager {
   private toastTimerId: number | null = null;
 
   constructor(private readonly callbacks: UICallbacks) {
-    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    this.setTouchControlsVisible(isCoarsePointer);
+    // Mostrar controles táctiles únicamente en celulares y tabletas (nunca en PC de escritorio/portátil)
+    const isCoarseOnly =
+      (window.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false) &&
+      !(window.matchMedia?.('(any-pointer: fine)').matches ?? false);
+    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const isMobileTouch = isCoarseOnly || (isMobileUA && navigator.maxTouchPoints > 0);
+    this.setTouchControlsVisible(isMobileTouch);
 
     this.btnMenu.addEventListener('click', () => this.togglePause());
     this.btnMute.addEventListener('click', () => {
