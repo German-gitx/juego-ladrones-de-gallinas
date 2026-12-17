@@ -206,4 +206,30 @@ describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
     );
     expect(hostPlayer?.characterId).toBe('tornillo');
   });
+
+  it('mantiene viva la sala ante desconexión temporal del anfitrión para que los invitados puedan unirse con el enlace', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('host-1', { name: 'Anfitrion', characterId: 'pancho' });
+    const code = created.code!;
+
+    // El anfitrión se desconecta brevemente (ej. cambia a WhatsApp para pegar el enlace)
+    const afterDisc = mgr.leaveRoom('host-1', true);
+    expect(afterDisc).not.toBeNull();
+    expect(mgr.getRoomByCode(code)).toBeDefined();
+
+    // Un invitado abre el enlace ?room=CODE y puede unirse sin error de "código no válido"
+    const guest = mgr.joinRoom('guest-1', { code, name: 'Amigo', characterId: 'billy' });
+    expect(guest.ok).toBe(true);
+    expect(guest.room?.members).toHaveLength(2);
+
+    // El anfitrión vuelve a la pestaña y reconecta con su sessionToken
+    const hostBack = mgr.joinRoom('host-2', {
+      code,
+      name: 'Anfitrion',
+      characterId: 'pancho',
+      sessionToken: created.sessionToken,
+    });
+    expect(hostBack.ok).toBe(true);
+    expect(hostBack.localPlayerId).toBe(created.localPlayerId);
+  });
 });

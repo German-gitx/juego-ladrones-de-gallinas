@@ -201,6 +201,8 @@ export function startMultiplayerServer(port = PORT): {
   });
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+    pingInterval: 15000,
+    pingTimeout: 30000,
     cors: {
       origin: process.env.CORS_ORIGIN || true,
       credentials: true,
@@ -333,6 +335,9 @@ export function startMultiplayerServer(port = PORT): {
   // Bucle de simulación autoritativo a 60 Hz, enviando snapshots a 20 Hz por sala activa
   const tickInterval = setInterval(() => {
     serverTick += 1;
+    if (serverTick % (SIM_HZ * 30) === 0) {
+      roomManager.cleanupExpiredRooms();
+    }
     const shouldBroadcast = serverTick % SNAPSHOT_EVERY_N_TICKS === 0;
     for (const room of roomManager.getAllActiveRooms()) {
       if (room.status !== 'playing') continue;

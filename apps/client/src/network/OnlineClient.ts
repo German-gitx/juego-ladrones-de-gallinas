@@ -121,12 +121,36 @@ export class OnlineClient {
           transports: ['websocket', 'polling'],
           withCredentials: true,
           auth: { hostToken: this.getStoredHostToken() },
-          timeout: 5000,
-          reconnectionAttempts: 3,
+          timeout: 10000,
+          reconnection: true,
+          reconnectionAttempts: 12,
+          reconnectionDelay: 1000,
         });
 
         this.socket.on('connect', () => {
           this.callbacks.onConnectionChange?.(true);
+          // Re-unirse automáticamente si se reconectó tras una pausa breve (ej. cambiar de pestaña en móvil)
+          if (this.currentRoom) {
+            const code = this.currentRoom.code;
+            const token = this.getStoredTokenFor(code);
+            if (token) {
+              this.socket?.emit(
+                'room:join',
+                {
+                  code,
+                  name: 'Jugador',
+                  characterId: 'pancho',
+                  sessionToken: token,
+                },
+                (res) => {
+                  if (res.ok && res.room) {
+                    this.currentRoom = res.room;
+                    this.callbacks.onRoomState?.(res.room);
+                  }
+                }
+              );
+            }
+          }
         });
 
         this.socket.on('disconnect', () => {

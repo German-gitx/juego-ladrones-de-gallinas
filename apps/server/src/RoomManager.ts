@@ -34,7 +34,10 @@ export interface ManagedRoom {
   readonly members: InternalMember[];
   mapSeed: number;
   world: SimulationWorld | null;
+  emptySinceMs: number | null;
 }
+
+const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000; // 5 minutos de gracia ante reconexiones o cambio de app en móvil
 
 const DEFAULT_ROOM_CONFIG: RoomConfig = {
   mode: 'free-for-all',
@@ -155,6 +158,7 @@ export class RoomManager {
       members: [hostMember],
       mapSeed: Date.now() & 0xfffff,
       world: null,
+      emptySinceMs: null,
     };
 
     this.rooms.set(code, room);
@@ -173,8 +177,12 @@ export class RoomManager {
     const code = payload.code.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) {
-      return { ok: false, error: 'Sala no encontrada. Verifica el código.' };
+      return {
+        ok: false,
+        error: `Sala "${code}" no encontrada. Verifica que el anfitrión tenga la sala abierta.`,
+      };
     }
+    room.emptySinceMs = null;
 
     // 1. Intentar reconexión mediante sessionToken (conserva identidad, personaje y puntuación)
     if (payload.sessionToken) {
@@ -446,8 +454,8 @@ export class RoomManager {
     if (idx < 0) return room;
 
     const member = room.members[idx]!;
-    if (isDisconnect && room.status === 'playing' && !member.isSpectator) {
-      // Conservar identidad y puntuación en partida activa para permitir reconexión
+    if (isDisconnect && !member.isSpectator) {
+      // Conservar miembro y sala ante desconexiones temporales (ej. cambiar a WhatsApp para compartir el enlace)
       member.connected = false;
     } else {
       room.members.splice(idx, 1);
@@ -462,14 +470,27 @@ export class RoomManager {
       }
     }
 
-    // Cerrar sala automáticamente si no queda ningún cliente conectado
+    // Si fue salida voluntaria y no queda nadie, cerrar sala inmediatamente;
+    // si fue desconexión temporal, mantener la sala viva durante 5 minutos para reconexión / invitados.
     const anyConnected = room.members.some((m) => m.connected);
     if (!anyConnected) {
-      room.world = null;
-      this.rooms.delete(code);
-      return null;
+      if (!isDisconnect || room.members.length === 0) {
+        room.world = null;
+        this.rooms.delete(code);
+        return null;
+      }
+      room.emptySinceMs = Date.now();
     }
 
     return room;
+  }
+
+  public cleanupExpiredRooms(nowMs = Date.now()): void {
+    for (const [code, room] of this.rooms.entries()) {
+      if (room.emptySinceMs !== null && nowMs - room.emptySinceMs >= EMPTY_ROOM_GRACE_MS) {
+        room.world = null;
+        this.rooms.delete(code);
+      }
+    }
   }
 }

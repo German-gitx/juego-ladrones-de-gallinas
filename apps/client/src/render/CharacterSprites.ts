@@ -9,9 +9,10 @@ const charTexCache = new Map<string, THREE.CanvasTexture>();
  */
 export function createRivalSpriteTexture(
   characterId: CharacterId,
-  stride: 0 | 1
+  stride: 0 | 1,
+  view: 'front' | 'back' = 'front'
 ): THREE.CanvasTexture {
-  const key = `__rival_${characterId}_${stride}`;
+  const key = `__rival_${characterId}_${view}_${stride}`;
   const cached = charTexCache.get(key);
   if (cached) return cached;
 
@@ -260,26 +261,55 @@ export function createRivalSpriteTexture(
     ctx.arc(88, 42 + (stride === 0 ? 12 : -12), 18, 0, Math.PI * 2);
   }, 8);
 
-  // Torso
+  // Torso con sombreado cel-shaded cálido (volumen cartoon)
   drawOutlined(pal.shirt, () => {
     ctx.roundRect(-68, -32, 136, 118, 42);
   });
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-64, -28, 128, 110, 38);
+  ctx.clip();
+  const torsoHighlight = ctx.createRadialGradient(-24, -18, 8, 0, 12, 92);
+  torsoHighlight.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+  torsoHighlight.addColorStop(0.65, 'rgba(255, 255, 255, 0)');
+  torsoHighlight.addColorStop(1, 'rgba(20, 10, 4, 0.24)');
+  ctx.fillStyle = torsoHighlight;
+  ctx.fillRect(-70, -34, 140, 122);
+  ctx.restore();
+
   drawOutlined(pal.pants, () => {
     ctx.roundRect(-66, 26, 132, 64, [12, 12, 36, 36]);
   });
 
-  // Accesorio de pecho / pañuelo
-  drawOutlined(pal.accent, () => {
-    ctx.moveTo(-42, -26);
-    ctx.lineTo(42, -26);
-    ctx.lineTo(0, 18);
-    ctx.closePath();
-  }, 8);
+  // Accesorio de pecho / pañuelo (en espalda se dibuja como nudo/mochila)
+  if (view === 'front') {
+    drawOutlined(pal.accent, () => {
+      ctx.moveTo(-42, -26);
+      ctx.lineTo(42, -26);
+      ctx.lineTo(0, 18);
+      ctx.closePath();
+    }, 8);
+  } else {
+    drawOutlined(pal.accent, () => {
+      ctx.roundRect(-34, -14, 68, 52, 16);
+    }, 7);
+  }
 
-  // Cabeza
-  drawOutlined(pal.skin, () => {
+  // Cabeza con volumen cel-shaded
+  drawOutlined(view === 'back' ? pal.hair : pal.skin, () => {
     ctx.ellipse(0, -82, 70, 62, 0, 0, Math.PI * 2);
   });
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, -82, 66, 58, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const headGlow = ctx.createRadialGradient(-22, -108, 6, 0, -82, 76);
+  headGlow.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+  headGlow.addColorStop(0.62, 'rgba(255, 255, 255, 0)');
+  headGlow.addColorStop(1, 'rgba(30, 14, 6, 0.22)');
+  ctx.fillStyle = headGlow;
+  ctx.fillRect(-72, -146, 144, 128);
+  ctx.restore();
 
   if (characterId === 'kuro') {
     // Capucha ninja + cinta morada ondeando
@@ -537,27 +567,44 @@ export function createRivalSpriteTexture(
     }, 6);
   }
 
-  // Ojos grandes expresivos
-  for (const ex of [-24, 24]) {
-    drawOutlined('#ffffff', () => {
-      ctx.ellipse(ex, -88, 15, 19, 0, 0, Math.PI * 2);
-    }, 6);
-    ctx.fillStyle = '#181a24';
+  if (view === 'front') {
+    // Mejillas sonrojadas cartoon
+    ctx.fillStyle = 'rgba(255, 118, 117, 0.38)';
     ctx.beginPath();
-    ctx.arc(ex + 2, -87, 9, 0, Math.PI * 2);
+    ctx.ellipse(-44, -66, 14, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(44, -66, 14, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(ex + 5, -92, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
-  if (characterId !== 'kuro') {
-    // Sonrisa alegre
-    drawOutlined('#8a2228', () => {
-      ctx.arc(0, -56, 18, 0.1 * Math.PI, 0.9 * Math.PI);
-      ctx.closePath();
-    }, 6);
+    // Ojos grandes expresivos + cejas
+    for (const ex of [-24, 24]) {
+      drawOutlined('#ffffff', () => {
+        ctx.ellipse(ex, -88, 15, 19, 0, 0, Math.PI * 2);
+      }, 6);
+      ctx.fillStyle = '#181a24';
+      ctx.beginPath();
+      ctx.arc(ex + 2, -87, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex + 5, -92, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Ceja expresiva
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - 13, -112);
+      ctx.lineTo(ex + 13, -110);
+      ctx.stroke();
+    }
+
+    if (characterId !== 'kuro') {
+      // Sonrisa alegre
+      drawOutlined('#8a2228', () => {
+        ctx.arc(0, -56, 18, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.closePath();
+      }, 6);
+    }
   }
 
   ctx.restore();
