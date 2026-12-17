@@ -3,8 +3,25 @@ import type { PlayerState } from '@chicken-heist/shared';
 import { damp, lerp, lerpAngle } from '@chicken-heist/shared';
 import { createPanchoRig, type PanchoRig } from './PanchoModel.js';
 import { createRivalSpriteTexture } from './CharacterSprites.js';
+import { loadCartoonSpriteTexture } from './SpriteUtils.js';
 
 export type CharacterRig = PanchoRig;
+
+export const ILLUSTRATED_CHARACTER_IDS = new Set<string>([
+  'pancho',
+  'lola',
+  'billy',
+  'kuro',
+  'merlin',
+  'tornillo',
+  'barbanegra',
+  'zork',
+  'bruno',
+  'clodomiro',
+  'cacareo',
+  'paca',
+  'ramon',
+]);
 
 /**
  * Crea el rig 2.5D direccional (nivel Don Pancho) para los 24 personajes jugables:
@@ -116,10 +133,15 @@ export function createCharacterRig(player: PlayerState, colorHex: number): Chara
   lureRing.visible = false;
   root.add(lureRing);
 
-  // Fotogramas direccionales (frente/lateral + espaldas al subir recto)
+  // Fotogramas direccionales:
+  // Si el personaje tiene sprite ilustrado de alta calidad (nivel Don Pancho), cargarlo con chroma-key limpio
+  const hasIllustrated = ILLUSTRATED_CHARACTER_IDS.has(player.characterId);
+  const illustratedTex = hasIllustrated
+    ? loadCartoonSpriteTexture(`/sprites/${player.characterId}.jpg`)
+    : null;
   const frames = {
-    front0: createRivalSpriteTexture(player.characterId, 0, 'front'),
-    front1: createRivalSpriteTexture(player.characterId, 1, 'front'),
+    front0: illustratedTex ?? createRivalSpriteTexture(player.characterId, 0, 'front'),
+    front1: illustratedTex ?? createRivalSpriteTexture(player.characterId, 1, 'front'),
     back0: createRivalSpriteTexture(player.characterId, 0, 'back'),
     back1: createRivalSpriteTexture(player.characterId, 1, 'back'),
   };

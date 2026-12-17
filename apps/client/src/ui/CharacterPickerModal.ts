@@ -1,6 +1,7 @@
 import type { CharacterId } from '@chicken-heist/shared';
 import { ALL_PLAYABLE_CHARACTER_IDS, CHARACTER_CONFIGS } from '@chicken-heist/game-config';
 import { createRivalSpriteTexture } from '../render/CharacterSprites.js';
+import { ILLUSTRATED_CHARACTER_IDS } from '../render/CharacterRig.js';
 
 export interface CharacterPickerOptions {
   currentCharacterId: CharacterId;
@@ -10,19 +11,60 @@ export interface CharacterPickerOptions {
 }
 
 const portraitUrlCache = new Map<CharacterId, string>();
+const portraitListeners = new Map<CharacterId, (() => void)[]>();
 
-function getPortraitDataUrl(cid: CharacterId): string {
+function loadMagentaCutoutDataUrl(cid: CharacterId, url: string): void {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0, 256, 256);
+    const data = ctx.getImageData(0, 0, 256, 256);
+    const px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i]!;
+      const g = px[i + 1]!;
+      const b = px[i + 2]!;
+      if (r > 150 && b > 150 && g < Math.min(r, b) * 0.78) {
+        px[i + 3] = 0;
+      }
+    }
+    ctx.putImageData(data, 0, 0);
+    portraitUrlCache.set(cid, c.toDataURL('image/png'));
+    const cbs = portraitListeners.get(cid);
+    if (cbs) {
+      cbs.forEach((fn) => fn());
+      portraitListeners.delete(cid);
+    }
+  };
+  img.src = url;
+}
+
+function getPortraitDataUrl(cid: CharacterId, onReady?: () => void): string {
   const cached = portraitUrlCache.get(cid);
   if (cached) return cached;
   if (cid === 'pancho') {
     portraitUrlCache.set(cid, '/ui/portrait_pancho.jpg');
     return '/ui/portrait_pancho.jpg';
   }
-  const tex = createRivalSpriteTexture(cid, 0);
-  const canvas = tex.image as HTMLCanvasElement;
-  const url = canvas.toDataURL('image/png');
-  portraitUrlCache.set(cid, url);
-  return url;
+  const fallbackTex = createRivalSpriteTexture(cid, 0);
+  const fallbackUrl = (fallbackTex.image as HTMLCanvasElement).toDataURL('image/png');
+  if (ILLUSTRATED_CHARACTER_IDS.has(cid)) {
+    if (onReady) {
+      const list = portraitListeners.get(cid) ?? [];
+      list.push(onReady);
+      portraitListeners.set(cid, list);
+    }
+    if (!portraitListeners.has(cid) || portraitListeners.get(cid)!.length <= 1) {
+      loadMagentaCutoutDataUrl(cid, `/sprites/${cid}.jpg`);
+    }
+    return fallbackUrl;
+  }
+  portraitUrlCache.set(cid, fallbackUrl);
+  return fallbackUrl;
 }
 
 export class CharacterPickerModal {
@@ -78,7 +120,12 @@ export class CharacterPickerModal {
     this.gridEl.innerHTML = ALL_PLAYABLE_CHARACTER_IDS.map((cid) => {
       const cfg = CHARACTER_CONFIGS[cid];
       const taken = this.unavailable.has(cid);
-      const url = getPortraitDataUrl(cid);
+      const url = getPortraitDataUrl(cid, () => {
+        const imgEl = this.gridEl.querySelector(`[data-pick-char="${cid}"] img`) as HTMLImageElement | null;
+        const fresh = portraitUrlCache.get(cid);
+        if (imgEl && fresh) imgEl.src = fresh;
+        if (this.selectedId === cid && fresh) this.previewImg.src = fresh;
+      });
       return `
         <button
           type="button"

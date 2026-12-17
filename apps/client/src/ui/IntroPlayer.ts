@@ -1,5 +1,3 @@
-import { createRivalSpriteTexture } from '../render/CharacterSprites.js';
-
 interface FeatherParticle {
   x: number;
   y: number;
@@ -147,15 +145,14 @@ export class IntroPlayer {
       ['chickPeck', '/sprites/chicken_white_peck.jpg'],
       ['chickFlap', '/sprites/chicken_white_flap.jpg'],
       ['chickGold', '/sprites/chicken_golden.jpg'],
+      ['lola', '/sprites/lola.jpg'],
+      ['billy', '/sprites/billy.jpg'],
+      ['kuro', '/sprites/kuro.jpg'],
     ];
     const loaded = await Promise.all(entries.map(([, url]) => loadCutoutSprite(url)));
     entries.forEach(([key], i) => {
       this.sprites[key] = loaded[i]!;
     });
-    // Personajes secundarios desde los sprites cartoon 2D existentes
-    this.sprites.lola = createRivalSpriteTexture('lola', 0).image as HTMLCanvasElement;
-    this.sprites.billy = createRivalSpriteTexture('billy', 1).image as HTMLCanvasElement;
-    this.sprites.kuro = createRivalSpriteTexture('kuro', 0).image as HTMLCanvasElement;
     this.spritesLoaded = true;
   }
 
