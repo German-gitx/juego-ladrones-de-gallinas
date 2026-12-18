@@ -102,6 +102,7 @@ export class UIManager {
   private touchVisible = false;
   private resultsShown = false;
   private toastTimerId: number | null = null;
+  private lastPillsKey = '';
 
   constructor(private readonly callbacks: UICallbacks) {
     // Mostrar controles táctiles únicamente en celulares y tabletas (nunca en PC de escritorio/portátil)
@@ -291,14 +292,27 @@ export class UIManager {
         </div>`;
     };
 
-    const leftPlayers = displayList.slice(0, Math.ceil(displayList.length / 2));
-    const rightList = displayList.slice(Math.ceil(displayList.length / 2));
-    this.leftGroup.innerHTML = leftPlayers
-      .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
-      .join('');
-    this.rightPlayers.innerHTML = rightList
-      .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
-      .join('');
+    const pillsKey =
+      `${match.mode}|${primary.id}|${isSpectator ? 1 : 0}|` +
+      displayList
+        .map((p) => {
+          const scoreVal = modeDef.usesTeams ? match.teamScores[p.teamId] ?? p.score : p.score;
+          const urlTag = getCharacterPortraitUrl(p.characterId).slice(-12);
+          return `${p.id}:${p.characterId}:${scoreVal}:${p.carriedChickens}:${urlTag}`;
+        })
+        .join(',');
+
+    if (pillsKey !== this.lastPillsKey) {
+      this.lastPillsKey = pillsKey;
+      const leftPlayers = displayList.slice(0, Math.ceil(displayList.length / 2));
+      const rightList = displayList.slice(Math.ceil(displayList.length / 2));
+      this.leftGroup.innerHTML = leftPlayers
+        .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
+        .join('');
+      this.rightPlayers.innerHTML = rightList
+        .map((p) => renderPill(p, !isSpectator && p.id === primary.id))
+        .join('');
+    }
 
     const charCfg = CHARACTER_CONFIGS[primary.characterId];
     const cd = Math.ceil(primary.abilityCooldown);

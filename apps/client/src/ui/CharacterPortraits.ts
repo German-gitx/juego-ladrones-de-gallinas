@@ -3,6 +3,7 @@ import { createRivalSpriteTexture } from '../render/CharacterSprites.js';
 import { ILLUSTRATED_CHARACTER_IDS } from '../render/CharacterRig.js';
 
 const portraitCache = new Map<CharacterId, string>();
+const fallbackPortraitCache = new Map<CharacterId, string>();
 const fullCutoutCache = new Map<CharacterId, string>();
 const loadingSet = new Set<CharacterId>();
 const listeners = new Map<CharacterId, (() => void)[]>();
@@ -17,23 +18,23 @@ function notify(cid: CharacterId): void {
 
 function buildZoomedPortraitCanvas(source: HTMLCanvasElement): string {
   const out = document.createElement('canvas');
-  out.width = 256;
-  out.height = 256;
+  out.width = 112;
+  out.height = 112;
   const ctx = out.getContext('2d')!;
 
   // Fondo cálido estilo retrato de Don Pancho (cielo soleado / dorado)
-  const bg = ctx.createRadialGradient(128, 92, 16, 128, 128, 150);
+  const bg = ctx.createRadialGradient(56, 40, 8, 56, 56, 68);
   bg.addColorStop(0, '#fff7cc');
   bg.addColorStop(0.6, '#ffd873');
   bg.addColorStop(1, '#f09b36');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 112, 112);
 
-  // Encuadre cercano en rostro y hombros (parte superior del sprite)
+  // Encuadre cercano en rostro y hombros (JPEG compacto ~3 KB para rendimiento móvil 60 FPS)
   const sw = source.width;
   const sh = source.height;
-  ctx.drawImage(source, sw * 0.14, sh * 0.04, sw * 0.72, sh * 0.72, 0, 4, 256, 256);
-  return out.toDataURL('image/png');
+  ctx.drawImage(source, sw * 0.14, sh * 0.04, sw * 0.72, sh * 0.72, 0, 2, 112, 112);
+  return out.toDataURL('image/jpeg', 0.84);
 }
 
 function loadIllustratedAssets(cid: CharacterId): void {
@@ -76,8 +77,12 @@ export function getCharacterPortraitUrl(cid: CharacterId, onReady?: () => void):
   const cached = portraitCache.get(cid);
   if (cached) return cached;
 
-  const fallbackCanvas = createRivalSpriteTexture(cid, 0, 'idle').image as HTMLCanvasElement;
-  const fallbackPortrait = buildZoomedPortraitCanvas(fallbackCanvas);
+  let fallbackPortrait = fallbackPortraitCache.get(cid);
+  if (!fallbackPortrait) {
+    const fallbackCanvas = createRivalSpriteTexture(cid, 0, 'idle').image as HTMLCanvasElement;
+    fallbackPortrait = buildZoomedPortraitCanvas(fallbackCanvas);
+    fallbackPortraitCache.set(cid, fallbackPortrait);
+  }
 
   if (ILLUSTRATED_CHARACTER_IDS.has(cid)) {
     if (onReady) {

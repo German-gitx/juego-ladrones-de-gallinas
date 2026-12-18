@@ -721,13 +721,18 @@ export class GameApp {
     if (this.onlineActive) {
       if (!this.uiManager.isPaused() && !this.onlineIsSpectator) {
         this.onlineInputTimer += frameDt;
-        if (this.onlineInputTimer >= 1 / 60) {
+        const input = this.inputManager.sampleInput(this.cameraController.getYaw());
+        const urgentAction = input.jump || input.push || input.ability || input.action;
+        if (this.onlineInputTimer >= 1 / 30 || (urgentAction && this.onlineInputTimer >= 1 / 50)) {
           this.onlineInputTimer = 0;
-          const input = this.inputManager.sampleInput(this.cameraController.getYaw());
           this.onlineClient.sendInput(input);
         }
       }
-      snap = this.onlineSnapshot ?? this.world.getSnapshot();
+      if (!this.onlineSnapshot) {
+        this.renderer.render(this.scene, this.cameraController.getActiveCamera());
+        return;
+      }
+      snap = this.onlineSnapshot;
     } else {
       alpha = 0;
       if (!this.uiManager.isPaused()) {
