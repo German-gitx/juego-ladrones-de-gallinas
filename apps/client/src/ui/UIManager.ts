@@ -403,6 +403,27 @@ export class UIManager {
       ctx.fillRect(0, toY(-bz - 2), w, ((bz * 2 + 4) / (map.halfSize * 2)) * h);
       ctx.fillStyle = '#8f6239';
       ctx.fillRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+    } else if (map.volcano) {
+      // Cráter: meseta circular, lago de lava, puentes e isla central
+      const v = map.volcano;
+      const scale = w / (map.halfSize * 2);
+      const disc = (r: number, color: string): void => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(toX(0), toY(0), r * scale, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      disc(map.halfSize, '#4a3b3d');
+      disc(v.outerRadius, '#ff6a1a');
+      ctx.strokeStyle = '#8a7370';
+      ctx.lineWidth = v.bridgeHalfWidth * 2 * scale;
+      for (const a of v.bridgeAngles) {
+        ctx.beginPath();
+        ctx.moveTo(toX(0), toY(0));
+        ctx.lineTo(toX(Math.cos(a) * v.outerRadius), toY(Math.sin(a) * v.outerRadius));
+        ctx.stroke();
+      }
+      disc(v.innerRadius, '#8a6656');
     } else if (map.scenarioId === 'granja-congelada') {
       // Nieve + lago congelado central irregular (sin río)
       ctx.fillStyle = '#e6f4ff';

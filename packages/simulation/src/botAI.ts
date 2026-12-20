@@ -1,3 +1,4 @@
+import { isInActiveHotZone, isLavaAt, volcanoWaypoint } from './volcano.js';
 import { clamp, dist2D } from '@chicken-heist/shared';
 import type {
   BotDifficulty,
@@ -72,7 +73,8 @@ export class BotAIController {
     chickens: readonly ChickenState[],
     items: readonly WorldItem[],
     dt: number,
-    rng: () => number
+    rng: () => number,
+    elapsedTime = 0
   ): PlayerInput {
     const mem = this.getMemory(bot);
     const tune = DIFFICULTY_TUNING[bot.botDifficulty];
@@ -208,6 +210,11 @@ export class BotAIController {
       }
     }
 
+    // El Volcán: rodear la lava o cruzarla por un puente
+    if (map.volcano) {
+      ({ x: goalX, z: goalZ } = volcanoWaypoint(map, bot.position, { x: goalX, z: goalZ }));
+    }
+
     // 4. Detección de atascos y recuperación con salto + rodeo tangencial
     const progress = dist2D(bot.position.x, bot.position.z, mem.lastX, mem.lastZ);
     if (progress < 0.18) {
@@ -237,6 +244,28 @@ export class BotAIController {
       const nz = dx * s + dz * c;
       dx = nx;
       dz = nz;
+    }
+
+    // Último filtro: no pisar lava ni una zona caliente activa
+    if (map.volcano) {
+      const unsafe = (vx: number, vz: number): boolean =>
+        [1.1, 2.2].some((step) => {
+          const x = bot.position.x + vx * step;
+          const z = bot.position.z + vz * step;
+          return isLavaAt(map, x, z) || isInActiveHotZone(map, x, z, elapsedTime);
+        });
+      if (unsafe(dx, dz)) {
+        for (const turn of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.4, -2.4]) {
+          const nx = dx * Math.cos(turn) - dz * Math.sin(turn);
+          const nz = dx * Math.sin(turn) + dz * Math.cos(turn);
+          if (!unsafe(nx, nz)) {
+            dx = nx;
+            dz = nz;
+            wantJump = false;
+            break;
+          }
+        }
+      }
     }
 
     // Con cameraYaw = 0: moveX = worldDirX, moveZ = worldDirZ

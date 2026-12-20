@@ -444,6 +444,9 @@ export class SoundManager {
           this.playWinterChime(now);
         } else if (this.currentScenario === 'barco-pirata' && this.musicStep % 28 === 5) {
           this.playOceanWaveSwell(now);
+        } else if (this.currentScenario === 'el-volcan') {
+          if (this.musicStep % 48 === 9) this.playVolcanoRumble(now);
+          else if (this.musicStep % 7 === 3) this.playLavaBubble(now);
         } else if (this.musicStep % 32 === 13) {
           this.playAmbientBird(now);
         }
@@ -451,6 +454,43 @@ export class SoundManager {
 
       this.musicStep += 1;
     }, stepMs);
+  }
+
+  private playLavaBubble(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    const base = 90 + (this.musicStep % 5) * 22;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 2.6, now + 0.09);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.07, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  private playVolcanoRumble(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const lpf = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(48, now);
+    osc.frequency.linearRampToValueAtTime(31, now + 1.1);
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(150, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+    osc.connect(lpf);
+    lpf.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 1.35);
   }
 
   private playTrainRailClack(now: number, accent: boolean): void {

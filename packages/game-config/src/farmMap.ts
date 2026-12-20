@@ -38,7 +38,27 @@ export interface WindmillConfig {
   readonly bladeAngularSpeed: number;
 }
 
-export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar';
+export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar' | 'lava-hut';
+
+export interface VolcanoConfig {
+  /** Radio de la isla central. */
+  readonly innerRadius: number;
+  /** Borde exterior del lago de lava. */
+  readonly outerRadius: number;
+  readonly islandHeight: number;
+  readonly lavaY: number;
+  /** Dirección (radianes, plano XZ) de cada puente de piedra. */
+  readonly bridgeAngles: readonly number[];
+  readonly bridgeHalfWidth: number;
+  readonly hazardSeed: number;
+}
+
+export interface GeyserConfig {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
 
 export interface SurfaceZoneConfig {
   readonly id: string;
@@ -70,6 +90,10 @@ export interface FarmMapConfig {
   readonly halfSize: number;
   readonly boundsHalfX?: number;
   readonly boundsHalfZ?: number;
+  /** Límite circular de la arena (tiene prioridad visual sobre el cuadrado). */
+  readonly boundsRadius?: number;
+  readonly volcano?: VolcanoConfig;
+  readonly geysers?: readonly GeyserConfig[];
   readonly hasRiver?: boolean;
   readonly hasBridge?: boolean;
   readonly corralStyle?: CorralStyle;
@@ -1225,6 +1249,167 @@ function buildCargoTrainMap(
 }
 
 /**
+ * Escenario 05 — El Volcán:
+ * Arena circular alrededor de un cráter. Isla central elevada, lago de lava en anillo
+ * cruzado por tres puentes de piedra y anillo exterior con los refugios-corral.
+ */
+function buildVolcanoMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('el-volcan');
+  const radius = count <= 4 ? 34 : count <= 6 ? 40 : count <= 8 ? 45 : count <= 10 ? 50 : 55;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 53 + 505);
+
+  const volcano: VolcanoConfig = {
+    innerRadius: radius * 0.14,
+    outerRadius: radius * 0.34,
+    islandHeight: 1.1,
+    lavaY: -0.7,
+    bridgeAngles: [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6],
+    bridgeHalfWidth: 2.6,
+    hazardSeed: seed,
+  };
+
+  const corrals: CorralConfig[] = [];
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * radius * 0.74;
+    const cz = Math.sin(angle) * radius * 0.74;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Refugio ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.4,
+      spawnZ: cz - (cz / len) * 7.4,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Reparte elementos por el anillo exterior sin tapar corrales, salidas ni puentes
+  const taken: { x: number; z: number; r: number }[] = [
+    ...corrals.flatMap((c) => [
+      { x: c.centerX, z: c.centerZ, r: 7.2 },
+      { x: c.spawnX, z: c.spawnZ, r: 3.2 },
+    ]),
+    ...volcano.bridgeAngles.map((a) => ({
+      x: Math.cos(a) * (volcano.outerRadius + 2.5),
+      z: Math.sin(a) * (volcano.outerRadius + 2.5),
+      r: 3.0,
+    })),
+  ];
+  const pickSpots = (wanted: number, size: number, radii: readonly number[]): { x: number; z: number }[] => {
+    const spots: { x: number; z: number }[] = [];
+    for (let i = 0; i < 240 && spots.length < wanted; i++) {
+      const angle = i * 2.39996 + 0.4; // ángulo áureo: reparte sin agrupar
+      const r = radius * radii[i % radii.length]!;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      if (taken.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + size)) continue;
+      taken.push({ x, z, r: size });
+      spots.push({ x, z });
+    }
+    return spots;
+  };
+
+  const geysers: GeyserConfig[] = pickSpots(5, 2.0, [0.46, 0.54, 0.9]).map((p, i) => ({
+    id: `geyser-${i + 1}`,
+    x: p.x,
+    z: p.z,
+    radius: 1.8,
+  }));
+
+  const cylinderColliders: CylinderCollider[] = pickSpots(6, 1.8, [0.9, 0.55, 0.74]).map((p, i) => ({
+    id: `col-basalt-${i + 1}`,
+    label: 'Columna de Basalto',
+    x: p.x,
+    y: 2.2,
+    z: p.z,
+    radius: 1.35,
+    halfY: 2.2,
+    walkableTop: false,
+  }));
+
+  const platforms: BoxCollider[] = pickSpots(3, 2.8, [0.55, 0.88, 0.72]).map((p, i) => ({
+    id: `col-slab-${i + 1}`,
+    label: 'Losa Volcánica',
+    x: p.x,
+    y: 0.45,
+    z: p.z,
+    halfX: 2.2,
+    halfY: 0.45,
+    halfZ: 2.0,
+    walkableTop: true,
+  }));
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0
+        ? 'golden'
+        : i % 9 === 0
+          ? 'rooster'
+          : i % 5 === 0
+            ? 'chubby'
+            : i % 4 === 0
+              ? 'sprinter'
+              : 'common';
+    const angle = rng() * Math.PI * 2;
+    const r = volcano.outerRadius + 2.5 + rng() * (radius - volcano.outerRadius - 7);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      // La gallina dorada espera en la isla central: hay que cruzar un puente
+      x: i === 0 ? 0 : Math.cos(angle) * r,
+      z: i === 0 ? 0 : Math.sin(angle) * r,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `el-volcan-${count}p`,
+    scenarioId: 'el-volcan',
+    name: scenarioDef.name,
+    halfSize: radius,
+    boundsRadius: radius,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'lava-hut',
+    surfaceZones: [],
+    volcano,
+    geysers,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    // Fuera de la arena: no hay granero ni molino en el volcán
+    barn: { x: 0, z: -(radius + 30), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: radius + 30, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...platforms, ...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
  * Genera un mapa escalado dinámicamente para 2 hasta 12 participantes y para
  * todos los escenarios, respetando las distribuciones espaciales propias de cada tema.
  */
@@ -1247,6 +1432,10 @@ export function createScaledFarmMap(
   }
   if (scenarioId === 'tren-carga') {
     return buildCargoTrainMap(count, mode, teamCount, seed);
+  }
+
+  if (scenarioId === 'el-volcan') {
+    return buildVolcanoMap(count, mode, teamCount, seed);
   }
 
   const isFrozen = scenarioDef.isIce;

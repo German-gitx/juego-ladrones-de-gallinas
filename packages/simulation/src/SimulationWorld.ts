@@ -41,6 +41,12 @@ import {
   sampleSurface,
   sampleSurfaceZone,
 } from './terrain.js';
+import {
+  geyserPhase,
+  isInActiveHotZone,
+  isLavaAt,
+  lavaEscapePoint,
+} from './volcano.js';
 import { createChickenPersonality, stepAmbientChickens } from './ambientChickens.js';
 import { BotAIController } from './botAI.js';
 
@@ -285,6 +291,8 @@ export function createSimulationWorld(
         };
 
   let tick = 0;
+  /** Pausa tras quemarse para no rebotar en bucle (El Volcán). */
+  const burnCooldown = new Map<string, number>();
   let elapsedTime = 0;
   let accumulator = 0;
   let windmillAngle = 0;
@@ -443,6 +451,7 @@ export function createSimulationWorld(
 
   function initEntities(): void {
     tick = 0;
+    burnCooldown.clear();
     elapsedTime = 0;
     accumulator = 0;
     windmillAngle = 0;
@@ -595,8 +604,19 @@ export function createSimulationWorld(
     const boundX = (map.boundsHalfX ?? map.halfSize) - 6;
     const boundZ = (map.boundsHalfZ ?? map.halfSize) - 5;
     ITEM_SPAWN_POINTS.forEach((pt, idx) => {
-      const ix = clamp(pt.x, -boundX, boundX);
-      const iz = clamp(pt.z, -boundZ, boundZ);
+      let ix = clamp(pt.x, -boundX, boundX);
+      let iz = clamp(pt.z, -boundZ, boundZ);
+      if (map.boundsRadius !== undefined) {
+        const r = Math.hypot(ix, iz);
+        const maxR = map.boundsRadius - 3;
+        if (r > maxR) {
+          ix *= maxR / r;
+          iz *= maxR / r;
+        }
+      }
+      if (isLavaAt(map, ix, iz)) {
+        ({ x: ix, z: iz } = lavaEscapePoint(map, ix, iz));
+      }
       const s = sampleSurface(map, ix, iz, 2);
       items.push({
         id: `item-${idx + 1}`,
@@ -1334,6 +1354,14 @@ export function createSimulationWorld(
       }
     }
 
+    if (map.volcano) {
+      // Las nuevas gallinas aparecen en el anillo exterior, nunca en la lava
+      const angle = rng() * Math.PI * 2;
+      const r = map.volcano.outerRadius + 2.5 + rng() * (map.halfSize - map.volcano.outerRadius - 7);
+      sx = Math.cos(angle) * r;
+      sz = Math.sin(angle) * r;
+    }
+
     if (chickens.length >= maxTotal) {
       const oldestPennedIdx = chickens.findIndex((c) => c.corralId !== null);
       if (oldestPennedIdx >= 0) {
@@ -1808,6 +1836,58 @@ export function createSimulationWorld(
     }
   }
 
+  /** Lava, zonas calientes y géiseres de El Volcán. */
+  function stepVolcanoHazards(dt: number): void {
+    if (!map.volcano) return;
+    for (const player of players) {
+      const cooldown = Math.max(0, (burnCooldown.get(player.id) ?? 0) - dt);
+      burnCooldown.set(player.id, cooldown);
+      const { x, y, z } = player.position;
+
+      const inLava = y < -0.2 && isLavaAt(map, x, z);
+      const inHotZone = y < 0.4 && isInActiveHotZone(map, x, z, elapsedTime);
+      if ((inLava || inHotZone) && cooldown <= 0) {
+        burnPlayer(player, inLava);
+        continue;
+      }
+
+      const onGeyser = (map.geysers ?? []).some(
+        (g, i) =>
+          geyserPhase(i, elapsedTime) === 'active' &&
+          Math.hypot(x - g.x, z - g.z) <= g.radius
+      );
+      if (onGeyser && y < 0.6 && player.velocity.y <= 1) {
+        player.velocity.y = 18.5;
+        player.grounded = false;
+      }
+    }
+  }
+
+  function burnPlayer(player: PlayerState, inLava: boolean): void {
+    // Las gallinas quedan a salvo en tierra firme, donde se pueden volver a atrapar
+    const safe = inLava
+      ? lavaEscapePoint(map, player.position.x, player.position.z)
+      : { x: player.position.x, z: player.position.z };
+    const carried = chickens.filter((c) => c.carrierId === player.id);
+    dropPlayerChickens(player, player.carriedChickens, 4.5);
+    for (const c of carried) {
+      c.position.x = safe.x;
+      c.position.y = sampleSurface(map, safe.x, safe.z, 2).groundY + 1;
+      c.position.z = safe.z;
+    }
+
+    // El aturdimiento frena a razón de 3.5/s: con este factor el salto llega a tierra
+    player.velocity.x = (safe.x - player.position.x) * 3.8;
+    player.velocity.z = (safe.z - player.position.z) * 3.8;
+    player.velocity.y = 12;
+    player.grounded = false;
+    player.dashTimer = 0;
+    player.stunTimer = 0.8;
+    player.lastImpactTick = tick;
+    player.stats.falls += 1;
+    burnCooldown.set(player.id, 1.4);
+  }
+
   function stepMatchTimer(dt: number): void {
     if (match.phase === 'countdown') {
       match.countdownTimer = Math.max(0, match.countdownTimer - dt);
@@ -1843,10 +1923,11 @@ export function createSimulationWorld(
     const p0 = performance.now();
     for (const player of players) {
       const input = player.isBot
-        ? botAI.computeInput(map, player, players, chickens, items, dt, rng)
+        ? botAI.computeInput(map, player, players, chickens, items, dt, rng, elapsedTime)
         : inputs.get(player.id) ?? createEmptyInput(0);
       stepPlayer(player, input, dt);
     }
+    stepVolcanoHazards(dt);
     stepItems(dt);
     stepModeSpecialRules(dt);
     stepRandomEvents(dt);
