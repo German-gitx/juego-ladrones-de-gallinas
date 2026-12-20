@@ -3,6 +3,7 @@ import { buildFarmScene, type BuiltFarmScene } from '../FarmSceneBuilder.js';
 import { buildFrozenVillageScene } from './FrozenVillageBuilder.js';
 import { buildPirateShipScene } from './PirateShipBuilder.js';
 import { buildCargoTrainScene } from './CargoTrainBuilder.js';
+import { buildVolcanoScene } from './VolcanoBuilder.js';
 
 /**
  * Enrutador modular de escenarios 3D:
@@ -18,6 +19,8 @@ export function buildScenarioScene(map: FarmMapConfig): BuiltFarmScene {
       return buildPirateShipScene(map);
     case 'tren-carga':
       return buildCargoTrainScene(map);
+    case 'el-volcan':
+      return buildVolcanoScene(map);
     case 'la-granja':
     default:
       return buildFarmScene(map);

@@ -22,3 +22,15 @@
 | 16 | **Navidad en la Granja** | Hielo festivo deslizante + nieve animada | Implementado y probado (tema + física + música) |
 
 > **Nota honesta de arte:** *La Granja* y *Granja Congelada* cuentan con geometría base completa; los escenarios 03–16 poseen paleta visual diferenciada, cielo propio, mecánicas físicas reales y música exclusiva, quedando listos para recibir props 3D dedicados (vagones, pirámides, ovnis, palmeras) en fases artísticas futuras.
+
+---
+
+## Rediseño: El Volcán (rama `feat/escenario-volcan`)
+- **Estado:** implementado, pendiente de aprobación del usuario.
+- **Distribución:** radial: isla central, lago de lava en anillo con 3 puentes, anillo exterior circular (radio 34–55).
+- **Corrales:** refugios de basalto con fachada, tejado, braseros y emblema del dueño.
+- **Mecánicas:** lava (rebote + soltar gallinas), géiseres (ciclo de 7 s), zonas calientes (ciclo de 12 s, aviso de 2,5 s).
+- **Efectos:** shader de lava, erupción con bombas y humo, brasas, niebla rojiza.
+- **Audio:** música propia existente + burbujeo y retumbos.
+- **Pruebas:** `volcano.test.ts` (6), capturas en Chrome con 4 y 12 participantes.
+- **Pendiente:** prueba online entre dispositivos, rendimiento medido en móvil, opciones para desactivar peligros.

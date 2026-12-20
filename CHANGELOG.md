@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [Sin publicar] - Rama `feat/escenario-volcan`
+### Escenario 05 — El Volcán rediseñado
+- **Arena radial propia** (sin río ni puente de La Granja): isla central con la gallina dorada, lago de lava con 3 puentes en rampa y anillo exterior, adaptada a 2–12 participantes.
+- **Refugios de basalto** como corrales, templo ancestral, arcos de roca, gran volcán en erupción, mar de lava, cristales, árboles carbonizados.
+- **Mecánicas:** la lava hace rebotar y soltar gallinas; 5 géiseres que lanzan; zonas calientes anunciadas. Bots y gallinas esquivan la lava.
+- Minimapa, niebla/luz rojiza y sonidos de burbujeo y retumbo.
+
 ## [0.8.0] - 2026-12-19
 ### Rediseño Artístico y Funcional de Escenarios — Etapa 1
 - **Arquitectura modular de escenarios (`farmMap.ts`, `terrain.ts`, `physics.ts`, `SceneRegistry.ts`):** Soporte nativo para arenas sin río/puente (`hasRiver`, `hasBridge`), dimensiones rectangulares/alargadas (`boundsHalfX`, `boundsHalfZ`), rampas transitables (`ramps`), zonas de superficie (`surfaceZones`: hielo resbaladizo, nieve profunda, cubierta mojada) y estilos temáticos de corral (`corralStyle`), conservando **La Granja** 100% intacta.

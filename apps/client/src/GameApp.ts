@@ -380,6 +380,14 @@ export class GameApp {
       this.hemiLight.intensity = 0.92;
     }
 
+    // Niebla y luz rojizas en el cráter; el resto de escenarios usa la niebla azulada
+    const isVolcano = this.activeMap.scenarioId === 'el-volcan';
+    (this.scene.fog as THREE.Fog).color.setHex(isVolcano ? 0x5a2326 : 0xb3e4ff);
+    if (isVolcano && timeOfDay === 'day') {
+      this.sunLight.color.setHex(0xffd0a8);
+      this.hemiLight.color.setHex(0xffc4a3);
+    }
+
     this.baseSunIntensity = this.sunLight.intensity;
     this.baseHemiIntensity = this.hemiLight.intensity;
     this.baseBgHex = (this.scene.background as THREE.Color).getHex();

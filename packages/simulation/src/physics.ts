@@ -89,6 +89,24 @@ export function resolveBodyCollisions(
       if (pushed) hitWall = true;
     }
 
+    // Arena circular (El Volcán)
+    if (map.boundsRadius !== undefined) {
+      const limit = map.boundsRadius - radius;
+      const r = Math.hypot(pos.x, pos.z);
+      if (r > limit) {
+        const nx = pos.x / r;
+        const nz = pos.z / r;
+        pos.x = nx * limit;
+        pos.z = nz * limit;
+        const outward = vel.x * nx + vel.z * nz;
+        if (outward > 0) {
+          vel.x -= outward * nx;
+          vel.z -= outward * nz;
+        }
+        hitWall = true;
+      }
+    }
+
     // Límites perimetrales del escenario (soporta arenas cuadradas o alargadas como Tren / Barco)
     const limitX = (map.boundsHalfX ?? map.halfSize) - radius;
     const limitZ = (map.boundsHalfZ ?? map.halfSize) - radius;
