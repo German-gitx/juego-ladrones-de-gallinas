@@ -56,7 +56,11 @@ export function parseCookieValue(cookieHeader: string | undefined, name: string)
   for (const part of cookieHeader.split(';')) {
     const [rawKey, ...rest] = part.trim().split('=');
     if (rawKey === name) {
-      return decodeURIComponent(rest.join('='));
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;

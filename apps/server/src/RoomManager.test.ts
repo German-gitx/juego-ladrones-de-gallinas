@@ -159,6 +159,45 @@ describe('RoomManager — Servidor Autoritativo de Salas (Etapa 5)', () => {
     expect(snap?.players[0]?.id).toBe(created.localPlayerId);
   });
 
+  it('vuelve al vestíbulo al terminar la partida y la revancha acepta entradas', () => {
+    const mgr = new RoomManager();
+    const created = mgr.createRoom('s1', {
+      name: 'Pancho',
+      characterId: 'pancho',
+      config: { durationSec: 30 },
+    });
+    const room = mgr.startMatch('s1').managedRoom!;
+    const input = {
+      moveX: 1,
+      moveZ: 0,
+      jump: false,
+      sprint: false,
+      action: false,
+      ability: false,
+      push: false,
+      drop: false,
+      cameraYaw: 0,
+      clientTimeMs: 0,
+    };
+    expect(mgr.handleInput('s1', { ...input, sequence: 50 })).toBe(true);
+
+    let snap = mgr.stepRoom(room);
+    for (let i = 0; i < 60 * 120 && snap && snap.match.phase !== 'finished'; i++) {
+      snap = mgr.stepRoom(room);
+    }
+    expect(snap?.match.phase).toBe('finished');
+    expect(room.status).toBe('lobby');
+    expect(mgr.stepRoom(room)).toBeNull();
+
+    // Tras la partida pueden entrar jugadores nuevos
+    const late = mgr.joinRoom('s2', { code: created.code!, name: 'Lola', characterId: 'lola' });
+    expect(late.ok).toBe(true);
+
+    // La revancha numera las entradas desde cero otra vez
+    expect(mgr.startMatch('s1').ok).toBe(true);
+    expect(mgr.handleInput('s1', { ...input, sequence: 1 })).toBe(true);
+  });
+
   it('valida contraseña de anfitrión (HOST_PASSWORD) y tokens firmados HMAC', () => {
     const secret = 'mi-clave-secreta-2026';
     expect(verifyHostPassword('mi-clave-secreta-2026', secret)).toBe(true);

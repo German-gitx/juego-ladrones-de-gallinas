@@ -15,6 +15,14 @@ import {
   verifyHostPassword,
   verifyHostToken,
 } from './hostAuth.js';
+import {
+  isObject,
+  parseCreatePayload,
+  parseInputPacket,
+  parseJoinPayload,
+  parseMemberPatch,
+  parseRoomConfig,
+} from './validation.js';
 
 const HOST_COOKIE_NAME = 'ch_host_auth';
 
@@ -41,9 +49,16 @@ const MIME_TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
 };
 
-function serveStaticClient(req: http.IncomingMessage, res: http.ServerResponse): void {
-  const rawUrl = req.url ?? '/';
-  const pathname = decodeURIComponent(rawUrl.split('?')[0] ?? '/');
+/** Devuelve null si la URL trae una secuencia `%` mal formada. */
+function parsePathname(rawUrl: string | undefined): string | null {
+  try {
+    return decodeURIComponent((rawUrl ?? '/').split('?')[0] ?? '/');
+  } catch {
+    return null;
+  }
+}
+
+function serveStaticClient(pathname: string, res: http.ServerResponse): void {
 
   if (pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -104,7 +119,8 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
     });
     req.on('end', () => {
       try {
-        resolve(JSON.parse(raw || '{}') as Record<string, unknown>);
+        const parsed: unknown = JSON.parse(raw || '{}');
+        resolve(isObject(parsed) ? parsed : {});
       } catch {
         resolve({});
       }
@@ -191,13 +207,20 @@ export function startMultiplayerServer(port = PORT): {
   const hostPassword = getConfiguredHostPassword();
 
   const httpServer = http.createServer((req, res) => {
-    const rawUrl = req.url ?? '/';
-    const pathname = decodeURIComponent(rawUrl.split('?')[0] ?? '/');
-    if (pathname.startsWith('/api/auth/')) {
-      void handleApiAuth(req, res, pathname, hostPassword);
+    const pathname = parsePathname(req.url);
+    if (pathname === null) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
       return;
     }
-    serveStaticClient(req, res);
+    if (pathname.startsWith('/api/auth/')) {
+      handleApiAuth(req, res, pathname, hostPassword).catch((err: unknown) => {
+        console.error('[ChickenHeist Server] Error en autenticación:', err);
+        res.destroy();
+      });
+      return;
+    }
+    serveStaticClient(pathname, res);
   });
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
@@ -214,7 +237,27 @@ export function startMultiplayerServer(port = PORT): {
   let serverTick = 0;
 
   io.on('connection', (socket) => {
-    socket.on('room:create', (payload, cb) => {
+    // Un fallo atendiendo a un cliente no debe tumbar el servidor de todos
+    const on = (event: keyof ClientToServerEvents, handler: (...args: unknown[]) => void): void => {
+      const safeHandler = (...args: unknown[]): void => {
+        try {
+          handler(...args);
+        } catch (err) {
+          console.error(`[ChickenHeist Server] Error en "${event}":`, err);
+        }
+      };
+      socket.on(event, safeHandler as never);
+    };
+
+    /** El cliente puede omitir la función de respuesta o enviar otra cosa en su lugar. */
+    const reply = <T>(cb: unknown, value: T): void => {
+      if (typeof cb === 'function') (cb as (v: T) => void)(value);
+    };
+    const badRequest = { ok: false, error: 'Petición inválida.' };
+
+    on('room:create', (raw, cb) => {
+      const payload = parseCreatePayload(raw);
+      if (!payload) return reply(cb, badRequest);
       if (hostPassword.length > 0) {
         const cookieToken = parseCookieValue(socket.handshake.headers.cookie, HOST_COOKIE_NAME);
         const authToken =
@@ -226,8 +269,10 @@ export function startMultiplayerServer(port = PORT): {
           !verifyHostToken(cookieToken, hostPassword) &&
           !verifyHostToken(authToken, hostPassword)
         ) {
-          cb({ ok: false, error: 'Solo el anfitrión autorizado con contraseña puede crear salas.' });
-          return;
+          return reply(cb, {
+            ok: false,
+            error: 'Solo el anfitrión autorizado con contraseña puede crear salas.',
+          });
         }
       }
       const res = roomManager.createRoom(socket.id, payload);
@@ -235,50 +280,63 @@ export function startMultiplayerServer(port = PORT): {
         void socket.join(res.code);
         io.to(res.code).emit('room:state', res.room);
       }
-      cb(res);
+      reply(cb, res);
     });
 
-    socket.on('room:join', (payload, cb) => {
+    on('room:join', (raw, cb) => {
+      const payload = parseJoinPayload(raw);
+      if (!payload) return reply(cb, badRequest);
       const res = roomManager.joinRoom(socket.id, payload);
       if (res.ok && res.code && res.room) {
         void socket.join(res.code);
         io.to(res.code).emit('room:state', res.room);
 
-        // Si se reconectó o entró como espectador a una partida en curso, sincronizar inicio
         const managed = roomManager.getRoomByCode(res.code);
-        if (managed && managed.status === 'playing' && managed.world) {
+        if (managed?.world) {
           const member = managed.members.find((m) => m.socketId === socket.id);
-          socket.emit('game:started', {
-            room: res.room,
-            mapSeed: managed.mapSeed,
-            localPlayerId: member?.isSpectator ? null : (member?.playerId ?? null),
-            isSpectator: Boolean(member?.isSpectator),
-          });
-          socket.emit('game:snapshot', managed.world.getSnapshot());
+          if (managed.status === 'playing') {
+            // Reconexión o espectador con la partida en curso: sincronizar inicio
+            socket.emit('game:started', {
+              room: res.room,
+              mapSeed: managed.mapSeed,
+              localPlayerId: member?.isSpectator ? null : (member?.playerId ?? null),
+              isSpectator: Boolean(member?.isSpectator),
+            });
+            socket.emit('game:snapshot', managed.world.getSnapshot());
+          } else if (payload.sessionToken && member?.playerId === res.localPlayerId) {
+            // Se desconectó antes del final: enviar el resultado de la partida
+            const snap = managed.world.getSnapshot();
+            if (snap.players.some((p) => p.id === member?.playerId)) {
+              socket.emit('game:snapshot', snap);
+            }
+          }
         }
       }
-      cb(res);
+      reply(cb, res);
     });
 
-    socket.on('room:updateMember', (patch, cb) => {
+    on('room:updateMember', (raw, cb) => {
+      const patch = parseMemberPatch(raw);
+      if (!patch) return reply(cb, badRequest);
       const res = roomManager.updateMember(socket.id, patch);
       if (res.room) {
         const serialized = roomManager.serializeRoom(res.room);
         io.to(res.room.code).emit('room:state', serialized);
-        cb?.({ ok: true, room: serialized });
+        reply(cb, { ok: true, room: serialized });
       } else {
-        cb?.({ ok: false, error: res.error ?? 'No se pudo actualizar.' });
+        reply(cb, { ok: false, error: res.error ?? 'No se pudo actualizar.' });
       }
     });
 
-    socket.on('room:updateConfig', (patch) => {
-      const room = roomManager.updateConfig(socket.id, patch);
+    on('room:updateConfig', (raw) => {
+      const room = roomManager.updateConfig(socket.id, parseRoomConfig(raw));
       if (room) {
         io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
       }
     });
 
-    socket.on('room:kick', (targetSocketId) => {
+    on('room:kick', (targetSocketId) => {
+      if (typeof targetSocketId !== 'string') return;
       const res = roomManager.kickMember(socket.id, targetSocketId);
       if (res) {
         io.to(targetSocketId).emit('room:kicked', {
@@ -290,7 +348,7 @@ export function startMultiplayerServer(port = PORT): {
       }
     });
 
-    const emitMatchStart = (cb?: (res: ReturnType<RoomManager['startMatch']>) => void): void => {
+    const emitMatchStart = (cb: unknown): void => {
       const res = roomManager.startMatch(socket.id);
       if (res.ok && res.managedRoom && res.room) {
         const managed = res.managedRoom;
@@ -304,17 +362,20 @@ export function startMultiplayerServer(port = PORT): {
           });
         }
       }
-      cb?.(res);
+      // `managedRoom` es estado interno (incluye tokens de sesión): no se envía al cliente
+      const { managedRoom: _internal, ...publicResult } = res;
+      reply(cb, publicResult);
     };
 
-    socket.on('room:start', (cb) => emitMatchStart(cb));
-    socket.on('room:rematch', (cb) => emitMatchStart(cb));
+    on('room:start', (cb) => emitMatchStart(cb));
+    on('room:rematch', (cb) => emitMatchStart(cb));
 
-    socket.on('game:input', (packet) => {
-      roomManager.handleInput(socket.id, packet);
+    on('game:input', (raw) => {
+      const packet = parseInputPacket(raw);
+      if (packet) roomManager.handleInput(socket.id, packet);
     });
 
-    socket.on('room:leave', () => {
+    on('room:leave', () => {
       const existing = roomManager.getRoomBySocket(socket.id);
       const code = existing?.code;
       const updated = roomManager.leaveRoom(socket.id, false);
@@ -342,8 +403,14 @@ export function startMultiplayerServer(port = PORT): {
     for (const room of roomManager.getAllActiveRooms()) {
       if (room.status !== 'playing') continue;
       const snap = roomManager.stepRoom(room, 1 / SIM_HZ);
-      if (snap && shouldBroadcast) {
+      if (!snap) continue;
+      const finished = snap.match.phase === 'finished';
+      // El último snapshot se envía siempre: lleva el resultado de la partida
+      if (shouldBroadcast || finished) {
         io.to(room.code).emit('game:snapshot', snap);
+      }
+      if (finished) {
+        io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
       }
     }
   }, Math.round(1000 / SIM_HZ));
