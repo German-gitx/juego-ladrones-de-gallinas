@@ -73,6 +73,11 @@ function sanitizeName(name: string): string {
   return clean.length > 0 ? clean : 'Jugador';
 }
 
+// `hasOwn` evita aceptar claves heredadas como "toString" o "constructor"
+function isCharacterId(id: string): boolean {
+  return Object.hasOwn(CHARACTER_CONFIGS, id);
+}
+
 export class RoomManager {
   private readonly rooms = new Map<string, ManagedRoom>();
   private readonly socketToRoom = new Map<string, string>();
@@ -137,7 +142,7 @@ export class RoomManager {
       sessionToken,
       playerId,
       name: sanitizeName(payload.name),
-      characterId: CHARACTER_CONFIGS[payload.characterId] ? payload.characterId : 'pancho',
+      characterId: isCharacterId(payload.characterId) ? payload.characterId : 'pancho',
       accentColor: payload.accentColor,
       teamId: 0,
       isHost: true,
@@ -191,6 +196,7 @@ export class RoomManager {
         this.socketToRoom.delete(existing.socketId);
         existing.socketId = socketId;
         existing.connected = true;
+        existing.lastSeq = -1;
         if (existing.isHost || !room.members.some((m) => m.connected && m.socketId === room.hostSocketId)) {
           room.hostSocketId = socketId;
           existing.isHost = true;
@@ -234,7 +240,7 @@ export class RoomManager {
     const sessionToken = generateSessionToken();
     const playerId = isSpectator ? `spec-${this.playerCounter++}` : `net-p-${this.playerCounter++}`;
     const assignedTeam = payload.teamId ?? (activeCount % Math.max(2, room.config.teamCount));
-    let chosenChar: CharacterId = CHARACTER_CONFIGS[payload.characterId]
+    let chosenChar: CharacterId = isCharacterId(payload.characterId)
       ? payload.characterId
       : 'pancho';
     if (!isSpectator && !this.isCharacterAvailable(room, chosenChar, '', assignedTeam)) {
@@ -307,7 +313,7 @@ export class RoomManager {
 
     const nextTeam = patch.teamId !== undefined ? patch.teamId : m.teamId;
     if (patch.characterId !== undefined) {
-      if (!CHARACTER_CONFIGS[patch.characterId]) {
+      if (!isCharacterId(patch.characterId)) {
         return { room: null, error: 'Personaje inválido.' };
       }
       if (!m.isSpectator && !this.isCharacterAvailable(room, patch.characterId, socketId, nextTeam)) {
@@ -393,6 +399,8 @@ export class RoomManager {
       humanSlots,
     });
     room.status = 'playing';
+    // El cliente reinicia su numeración de entradas en cada partida
+    for (const m of room.members) m.lastSeq = -1;
 
     return {
       ok: true,
@@ -439,7 +447,12 @@ export class RoomManager {
   public stepRoom(room: ManagedRoom, dt = 1 / 60): SimulationSnapshot | null {
     if (room.status !== 'playing' || !room.world) return null;
     room.world.stepFixed(dt);
-    return room.world.getSnapshot();
+    const snapshot = room.world.getSnapshot();
+    if (snapshot.match.phase === 'finished') {
+      // Vuelta al vestíbulo. El mundo se conserva (sin simularse) para reconexiones.
+      room.status = 'lobby';
+    }
+    return snapshot;
   }
 
   public leaveRoom(socketId: string, isDisconnect = false): ManagedRoom | null {
