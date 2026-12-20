@@ -89,23 +89,24 @@ export function resolveBodyCollisions(
       if (pushed) hitWall = true;
     }
 
-    // Límites perimetrales de la granja
-    const limit = map.halfSize - radius;
-    if (pos.x < -limit) {
-      pos.x = -limit;
+    // Límites perimetrales del escenario (soporta arenas cuadradas o alargadas como Tren / Barco)
+    const limitX = (map.boundsHalfX ?? map.halfSize) - radius;
+    const limitZ = (map.boundsHalfZ ?? map.halfSize) - radius;
+    if (pos.x < -limitX) {
+      pos.x = -limitX;
       if (vel.x < 0) vel.x = 0;
       hitWall = true;
-    } else if (pos.x > limit) {
-      pos.x = limit;
+    } else if (pos.x > limitX) {
+      pos.x = limitX;
       if (vel.x > 0) vel.x = 0;
       hitWall = true;
     }
-    if (pos.z < -limit) {
-      pos.z = -limit;
+    if (pos.z < -limitZ) {
+      pos.z = -limitZ;
       if (vel.z < 0) vel.z = 0;
       hitWall = true;
-    } else if (pos.z > limit) {
-      pos.z = limit;
+    } else if (pos.z > limitZ) {
+      pos.z = limitZ;
       if (vel.z > 0) vel.z = 0;
       hitWall = true;
     }

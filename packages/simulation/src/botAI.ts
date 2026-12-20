@@ -196,14 +196,16 @@ export class BotAIController {
       }
     }
 
-    // 3. Navegación consciente del río: si el objetivo está al otro lado, enrutar por el puente central
-    const botRiverZ = getRiverCenterZ(map, bot.position.x);
-    const goalRiverZ = getRiverCenterZ(map, goalX);
-    const botSide = bot.position.z - botRiverZ;
-    const goalSide = goalZ - goalRiverZ;
-    if (botSide * goalSide < -6 && Math.abs(bot.position.x) > 3.2) {
-      goalX = map.bridge.centerX;
-      goalZ = botSide > 0 ? map.bridge.centerZ + 4.8 : map.bridge.centerZ - 4.8;
+    // 3. Navegación consciente del río: si el escenario tiene río + puente y el objetivo está al otro lado, enrutar por el puente
+    if (map.hasRiver !== false && map.hasBridge !== false) {
+      const botRiverZ = getRiverCenterZ(map, bot.position.x);
+      const goalRiverZ = getRiverCenterZ(map, goalX);
+      const botSide = bot.position.z - botRiverZ;
+      const goalSide = goalZ - goalRiverZ;
+      if (botSide * goalSide < -6 && Math.abs(bot.position.x) > 3.2) {
+        goalX = map.bridge.centerX;
+        goalZ = botSide > 0 ? map.bridge.centerZ + 4.8 : map.bridge.centerZ - 4.8;
+      }
     }
 
     // 4. Detección de atascos y recuperación con salto + rodeo tangencial

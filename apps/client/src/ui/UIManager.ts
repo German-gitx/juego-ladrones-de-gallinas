@@ -381,12 +381,57 @@ export class UIManager {
     const toY = (z: number) => ((z + map.halfSize) / (map.halfSize * 2)) * h;
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = map.isFrozen ? '#cfe8ff' : '#3a7a38';
-    ctx.fillRect(0, 0, w, h);
 
-    // Río
-    ctx.fillStyle = '#36b5e0';
-    ctx.fillRect(0, toY(-4), w, (8 / (map.halfSize * 2)) * h);
+    if (map.scenarioId === 'barco-pirata') {
+      // Océano + cubierta del galeón
+      ctx.fillStyle = '#146ca3';
+      ctx.fillRect(0, 0, w, h);
+      const bx = map.boundsHalfX ?? map.halfSize;
+      const bz = map.boundsHalfZ ?? map.halfSize;
+      ctx.fillStyle = '#a67242';
+      ctx.fillRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+      ctx.strokeStyle = '#5c3818';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+    } else if (map.scenarioId === 'tren-carga') {
+      // Cañón desértico + vías + vagones alargados
+      ctx.fillStyle = '#c2925e';
+      ctx.fillRect(0, 0, w, h);
+      const bx = map.boundsHalfX ?? map.halfSize;
+      const bz = map.boundsHalfZ ?? map.halfSize;
+      ctx.fillStyle = '#595550';
+      ctx.fillRect(0, toY(-bz - 2), w, ((bz * 2 + 4) / (map.halfSize * 2)) * h);
+      ctx.fillStyle = '#8f6239';
+      ctx.fillRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+    } else if (map.scenarioId === 'granja-congelada') {
+      // Nieve + lago congelado central irregular (sin río)
+      ctx.fillStyle = '#e6f4ff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#6ec8f2';
+      for (const zObj of map.surfaceZones ?? []) {
+        if (zObj.kind !== 'ice') continue;
+        ctx.beginPath();
+        ctx.ellipse(
+          toX(zObj.x),
+          toY(zObj.z),
+          (zObj.rx / (map.halfSize * 2)) * w,
+          (zObj.rz / (map.halfSize * 2)) * h,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = map.isFrozen ? '#cfe8ff' : '#3a7a38';
+      ctx.fillRect(0, 0, w, h);
+
+      // Río (solo si el escenario tiene río)
+      if (map.hasRiver !== false) {
+        ctx.fillStyle = '#36b5e0';
+        ctx.fillRect(0, toY(-4), w, (8 / (map.halfSize * 2)) * h);
+      }
+    }
 
     // Corrales
     for (const c of map.corrals) {

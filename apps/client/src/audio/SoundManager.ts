@@ -436,13 +436,72 @@ export class SoundManager {
         osc2.stop(now + 0.25);
       }
 
-      // Pajarito ambiental ocasional
-      if (this.musicStep % 32 === 13 && this.ambientGain && this.settings.ambientVolume > 0.02) {
-        this.playAmbientBird(now);
+      // Paisaje sonoro ambiental específico por escenario
+      if (this.ambientGain && this.settings.ambientVolume > 0.02) {
+        if (this.currentScenario === 'tren-carga' && (step % 8 === 0 || step % 8 === 2)) {
+          this.playTrainRailClack(now, step % 8 === 0);
+        } else if (this.currentScenario === 'granja-congelada' && this.musicStep % 24 === 7) {
+          this.playWinterChime(now);
+        } else if (this.currentScenario === 'barco-pirata' && this.musicStep % 28 === 5) {
+          this.playOceanWaveSwell(now);
+        } else if (this.musicStep % 32 === 13) {
+          this.playAmbientBird(now);
+        }
       }
 
       this.musicStep += 1;
     }, stepMs);
+  }
+
+  private playTrainRailClack(now: number, accent: boolean): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(accent ? 190 : 145, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.05);
+    g.gain.setValueAtTime(accent ? 0.12 : 0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.065);
+  }
+
+  private playWinterChime(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1568, now);
+    osc.frequency.exponentialRampToValueAtTime(2093, now + 0.14);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.065, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
+  private playOceanWaveSwell(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const lpf = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(84, now);
+    osc.frequency.linearRampToValueAtTime(64, now + 0.45);
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(260, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(lpf);
+    lpf.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
   }
 
   private playAmbientBird(now: number): void {

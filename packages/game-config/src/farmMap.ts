@@ -38,11 +38,43 @@ export interface WindmillConfig {
   readonly bladeAngularSpeed: number;
 }
 
+export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar';
+
+export interface SurfaceZoneConfig {
+  readonly id: string;
+  readonly kind: 'ice' | 'deepSnow' | 'wetDeck' | 'lava' | 'boost';
+  readonly shape: 'ellipse' | 'rect';
+  readonly x: number;
+  readonly z: number;
+  readonly rx: number;
+  readonly rz: number;
+  readonly speedMult: number;
+  readonly frictionMult: number;
+}
+
+export interface RampConfig {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly halfX: number;
+  readonly halfZ: number;
+  readonly lowY: number;
+  readonly highY: number;
+  readonly axis: 'x+' | 'x-' | 'z+' | 'z-';
+}
+
 export interface FarmMapConfig {
   readonly id: string;
   readonly scenarioId: ScenarioId;
   readonly name: string;
   readonly halfSize: number;
+  readonly boundsHalfX?: number;
+  readonly boundsHalfZ?: number;
+  readonly hasRiver?: boolean;
+  readonly hasBridge?: boolean;
+  readonly corralStyle?: CorralStyle;
+  readonly surfaceZones?: readonly SurfaceZoneConfig[];
+  readonly ramps?: readonly RampConfig[];
   readonly isFrozen: boolean;
   readonly river: RiverConfig;
   readonly bridge: BridgeConfig;
@@ -490,10 +522,711 @@ const PALETTE_12: readonly { name: string; hex: number; css: string; symbol: str
   { name: 'Ámbar', hex: 0xd97706, css: '#d97706', symbol: '⬟' },
 ];
 
+function buildCorralWallColliders(corrals: readonly CorralConfig[]): BoxCollider[] {
+  const cols: BoxCollider[] = [];
+  const fenceThick = 0.28;
+  const fenceHalfY = 0.78;
+  for (const corral of corrals) {
+    if (corral.gateSide !== 'north') {
+      cols.push({
+        id: `col-${corral.id}-n`,
+        label: corral.name,
+        x: corral.centerX,
+        y: fenceHalfY,
+        z: corral.centerZ - corral.halfZ,
+        halfX: corral.halfX,
+        halfY: fenceHalfY,
+        halfZ: fenceThick,
+        walkableTop: false,
+      });
+    }
+    if (corral.gateSide !== 'south') {
+      cols.push({
+        id: `col-${corral.id}-s`,
+        label: corral.name,
+        x: corral.centerX,
+        y: fenceHalfY,
+        z: corral.centerZ + corral.halfZ,
+        halfX: corral.halfX,
+        halfY: fenceHalfY,
+        halfZ: fenceThick,
+        walkableTop: false,
+      });
+    }
+    if (corral.gateSide !== 'west') {
+      cols.push({
+        id: `col-${corral.id}-w`,
+        label: corral.name,
+        x: corral.centerX - corral.halfX,
+        y: fenceHalfY,
+        z: corral.centerZ,
+        halfX: fenceThick,
+        halfY: fenceHalfY,
+        halfZ: corral.halfZ,
+        walkableTop: false,
+      });
+    }
+    if (corral.gateSide !== 'east') {
+      cols.push({
+        id: `col-${corral.id}-e`,
+        label: corral.name,
+        x: corral.centerX + corral.halfX,
+        y: fenceHalfY,
+        z: corral.centerZ,
+        halfX: fenceThick,
+        halfY: fenceHalfY,
+        halfZ: corral.halfZ,
+        walkableTop: false,
+      });
+    }
+  }
+  return cols;
+}
+
+function resolveCorralCount(count: number, mode: GameModeId, teamCount: number): number {
+  if (mode === 'defend-farm') return 1;
+  if (mode === 'team-war') return Math.max(2, Math.min(4, teamCount));
+  return count;
+}
+
+/**
+ * Escenario 02 — Granja Congelada:
+ * Aldea invernal radial alrededor de un lago congelado irregular central (SIN río ni puente).
+ * Corrales = iglús temáticos, gran cabaña de madera al norte, zonas de hielo resbaladizo y nieve profunda.
+ */
+function buildFrozenVillageMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('granja-congelada');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 41 + 102);
+
+  // Corrales-iglú dispuestos radialmente alrededor del lago congelado
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.62;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const toCenterLen = Math.hypot(cx, cz) || 1;
+    const spawnDist = 7.4;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Iglú ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.2,
+      halfZ: 5.0,
+      gateSide,
+      spawnX: cx - (cx / toCenterLen) * spawnDist,
+      spawnZ: cz - (cz / toCenterLen) * spawnDist,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Lago congelado irregular (3 lóbulos elípticos superpuestos) + bancos de nieve profunda
+  const lakeScale = halfSize / 40;
+  const surfaceZones: SurfaceZoneConfig[] = [
+    {
+      id: 'frozen-lake-main',
+      kind: 'ice',
+      shape: 'ellipse',
+      x: 0,
+      z: 0,
+      rx: 13.5 * lakeScale,
+      rz: 10.2 * lakeScale,
+      speedMult: 1.08,
+      frictionMult: 0.22,
+    },
+    {
+      id: 'frozen-lake-east',
+      kind: 'ice',
+      shape: 'ellipse',
+      x: 8.5 * lakeScale,
+      z: -3.2 * lakeScale,
+      rx: 6.5 * lakeScale,
+      rz: 5.5 * lakeScale,
+      speedMult: 1.08,
+      frictionMult: 0.22,
+    },
+    {
+      id: 'frozen-lake-west',
+      kind: 'ice',
+      shape: 'ellipse',
+      x: -8.0 * lakeScale,
+      z: 3.8 * lakeScale,
+      rx: 6.0 * lakeScale,
+      rz: 5.2 * lakeScale,
+      speedMult: 1.08,
+      frictionMult: 0.22,
+    },
+    {
+      id: 'deep-snow-nw',
+      kind: 'deepSnow',
+      shape: 'ellipse',
+      x: -halfSize * 0.48,
+      z: -halfSize * 0.14,
+      rx: 7.2,
+      rz: 5.5,
+      speedMult: 0.72,
+      frictionMult: 1.15,
+    },
+    {
+      id: 'deep-snow-se',
+      kind: 'deepSnow',
+      shape: 'ellipse',
+      x: halfSize * 0.48,
+      z: halfSize * 0.16,
+      rx: 7.2,
+      rz: 5.5,
+      speedMult: 0.72,
+      frictionMult: 1.15,
+    },
+  ];
+
+  // Cabaña alpina al norte y refugio de montaña al este
+  const cabin: BarnConfig = {
+    x: 0,
+    z: -(halfSize - 7.5),
+    widthX: 14.0,
+    depthZ: 8.8,
+    wallHeight: 5.8,
+  };
+  const mountainRefuge: WindmillConfig = {
+    x: halfSize - 8.5,
+    z: -(halfSize * 0.45),
+    baseRadius: 3.0,
+    towerHeight: 8.5,
+    bladeAngularSpeed: 0,
+  };
+
+  const hills: PlatformHillConfig[] = [
+    { id: 'snow-ridge-n', x: -halfSize * 0.35, z: -(halfSize - 5), radius: 10, height: 1.35 },
+    { id: 'snow-ridge-s', x: halfSize * 0.32, z: halfSize - 5, radius: 10, height: 1.25 },
+    { id: 'snow-ridge-w', x: -(halfSize - 5), z: halfSize * 0.25, radius: 9.5, height: 1.15 },
+    { id: 'snow-ridge-e', x: halfSize - 5, z: -halfSize * 0.2, radius: 9.5, height: 1.2 },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    {
+      id: 'col-alpine-cabin',
+      label: 'Cabaña Alpina',
+      x: cabin.x,
+      y: cabin.wallHeight * 0.5,
+      z: cabin.z,
+      halfX: cabin.widthX * 0.5,
+      halfY: cabin.wallHeight * 0.5,
+      halfZ: cabin.depthZ * 0.5,
+      walkableTop: false,
+    },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    {
+      id: 'col-ice-crystal-1',
+      label: 'Cristal de Hielo',
+      x: -5.5,
+      y: 1.2,
+      z: -4.2,
+      radius: 1.15,
+      halfY: 1.2,
+      walkableTop: false,
+    },
+    {
+      id: 'col-ice-crystal-2',
+      label: 'Cristal de Hielo',
+      x: 6.2,
+      y: 1.2,
+      z: 4.5,
+      radius: 1.15,
+      halfY: 1.2,
+      walkableTop: false,
+    },
+  ];
+
+  // Gallinas distribuidas alrededor y sobre el lago helado
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0
+        ? 'golden'
+        : i % 9 === 0
+          ? 'rooster'
+          : i % 5 === 0
+            ? 'chubby'
+            : i % 4 === 0
+              ? 'sprinter'
+              : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.35;
+    const dist = i === 0 ? 0 : 4.5 + rng() * (halfSize * 0.42);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : Math.cos(angle) * dist,
+      z: i === 0 ? 0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `granja-congelada-${count}p`,
+    scenarioId: 'granja-congelada',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX: halfSize,
+    boundsHalfZ: halfSize,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'igloo',
+    surfaceZones,
+    ramps: [],
+    isFrozen: true,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: cabin,
+    windmill: mountainRefuge,
+    corrals,
+    hills,
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 04 — Barco Pirata:
+ * Gran galeón pirata navegando en alta mar.
+ * Cubierta alargada (X = proa/popa, Z = babor/estribor), alcázar elevado en popa (-X),
+ * castillo de proa elevado (+X) con escaleras transitables, mástil central, camarotes como corrales.
+ */
+function buildPirateShipMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('barco-pirata');
+  const boundsHalfX = count <= 4 ? 36 : count <= 6 ? 42 : count <= 8 ? 48 : 54;
+  const boundsHalfZ = count <= 4 ? 19 : count <= 6 ? 22 : count <= 8 ? 25 : 28;
+  const halfSize = Math.max(boundsHalfX, boundsHalfZ);
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 53 + 404);
+
+  // Camarotes-corral alineados a babor (Norte) y estribor (Sur) de la cubierta principal
+  const corrals: CorralConfig[] = [];
+  const northCount = Math.ceil(corralCount / 2);
+  const southCount = corralCount - northCount;
+  const deckSpanX = (boundsHalfX - 14) * 2;
+  const pushDeckSide = (rowTotal: number, isNorth: boolean, startIdx: number): void => {
+    for (let i = 0; i < rowTotal; i++) {
+      const idx = startIdx + i;
+      const pal = PALETTE_12[idx % PALETTE_12.length]!;
+      const t = rowTotal === 1 ? 0.5 : i / (rowTotal - 1);
+      const cx = -deckSpanX * 0.5 + t * deckSpanX;
+      const cz = isNorth ? -(boundsHalfZ - 5.2) : boundsHalfZ - 5.2;
+      corrals.push({
+        id: `corral-${idx + 1}`,
+        name: `Camarote ${pal.name}`,
+        colorHex: pal.hex,
+        colorCss: pal.css,
+        symbol: pal.symbol,
+        centerX: cx,
+        centerZ: cz,
+        halfX: 4.8,
+        halfZ: 4.2,
+        gateSide: isNorth ? 'south' : 'north',
+        spawnX: cx,
+        spawnZ: isNorth ? cz + 6.0 : cz - 6.0,
+        spawnYaw: isNorth ? 0 : Math.PI,
+      });
+    }
+  };
+  pushDeckSide(southCount, false, 0);
+  pushDeckSide(northCount, true, southCount);
+
+  // Alcázar de popa (-X) y Castillo de proa (+X) con rampas/escaleras transitables
+  const deckY = 1.65;
+  const sternStart = -(boundsHalfX - 9.5);
+  const prowStart = boundsHalfX - 9.5;
+  const ramps: RampConfig[] = [
+    {
+      id: 'ramp-stern-north',
+      x: sternStart + 2.6,
+      z: -4.8,
+      halfX: 2.6,
+      halfZ: 2.4,
+      lowY: 0,
+      highY: deckY,
+      axis: 'x-',
+    },
+    {
+      id: 'ramp-stern-south',
+      x: sternStart + 2.6,
+      z: 4.8,
+      halfX: 2.6,
+      halfZ: 2.4,
+      lowY: 0,
+      highY: deckY,
+      axis: 'x-',
+    },
+    {
+      id: 'ramp-prow-center',
+      x: prowStart - 2.6,
+      z: 0,
+      halfX: 2.6,
+      halfZ: 3.4,
+      lowY: 0,
+      highY: deckY,
+      axis: 'x+',
+    },
+  ];
+
+  const surfaceZones: SurfaceZoneConfig[] = [
+    {
+      id: 'wet-deck-west',
+      kind: 'wetDeck',
+      shape: 'ellipse',
+      x: -9.5,
+      z: 1.5,
+      rx: 6.5,
+      rz: 5.0,
+      speedMult: 0.96,
+      frictionMult: 0.55,
+    },
+    {
+      id: 'wet-deck-east',
+      kind: 'wetDeck',
+      shape: 'ellipse',
+      x: 9.5,
+      z: -1.5,
+      rx: 6.5,
+      rz: 5.0,
+      speedMult: 0.96,
+      frictionMult: 0.55,
+    },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    // Cubierta elevada de popa (caminable)
+    {
+      id: 'col-poop-deck',
+      label: 'Alcázar de Popa',
+      x: -(boundsHalfX - 4.75),
+      y: deckY * 0.5,
+      z: 0,
+      halfX: 4.75,
+      halfY: deckY * 0.5,
+      halfZ: boundsHalfZ - 1.2,
+      walkableTop: true,
+    },
+    // Cubierta elevada de proa (caminable)
+    {
+      id: 'col-forecastle-deck',
+      label: 'Castillo de Proa',
+      x: boundsHalfX - 4.75,
+      y: deckY * 0.5,
+      z: 0,
+      halfX: 4.75,
+      halfY: deckY * 0.5,
+      halfZ: boundsHalfZ - 1.2,
+      walkableTop: true,
+    },
+    // Escotilla central caminable (plataforma de madera saltable)
+    {
+      id: 'col-cargo-hatch',
+      label: 'Escotilla de Bodega',
+      x: -7.5,
+      y: 0.38,
+      z: 0,
+      halfX: 3.1,
+      halfY: 0.38,
+      halfZ: 2.4,
+      walkableTop: true,
+    },
+    // Cofres / cajas piratas caminables
+    {
+      id: 'col-pirate-crates-1',
+      label: 'Cajas de Suministros',
+      x: 8.2,
+      y: 0.55,
+      z: 4.2,
+      halfX: 1.5,
+      halfY: 0.55,
+      halfZ: 1.3,
+      walkableTop: true,
+    },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    // Mástil mayor central
+    {
+      id: 'col-main-mast',
+      label: 'Mástil Mayor',
+      x: 0,
+      y: 9.0,
+      z: 0,
+      radius: 1.25,
+      halfY: 9.0,
+      walkableTop: false,
+    },
+    // Cabrestante en cubierta
+    {
+      id: 'col-capstan',
+      label: 'Cabrestante',
+      x: 11.5,
+      y: 0.75,
+      z: 0,
+      radius: 1.1,
+      halfY: 0.75,
+      walkableTop: true,
+    },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0
+        ? 'golden'
+        : i % 9 === 0
+          ? 'rooster'
+          : i % 5 === 0
+            ? 'chubby'
+            : i % 4 === 0
+              ? 'sprinter'
+              : 'common';
+    const cx = i === 0 ? 4.2 : (rng() * 2 - 1) * (boundsHalfX - 12);
+    const cz = i === 0 ? 0 : (rng() * 2 - 1) * (boundsHalfZ - 10);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: cx,
+      z: cz,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `barco-pirata-${count}p`,
+    scenarioId: 'barco-pirata',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX,
+    boundsHalfZ,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'ship-cabin',
+    surfaceZones,
+    ramps,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: -(boundsHalfX + 4), z: 0, widthX: 6, depthZ: 12, wallHeight: 5 },
+    windmill: { x: 0, z: 0, baseRadius: 1.2, towerHeight: 18, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 03 — Tren de Carga:
+ * Escenario alargado sobre un tren de vapor en movimiento con vagones interconectados,
+ * pasarelas, plataformas elevadas de carga y vagones de transporte animal como corrales.
+ */
+function buildCargoTrainMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('tren-carga');
+  const boundsHalfX = count <= 4 ? 42 : count <= 6 ? 48 : count <= 8 ? 54 : 60;
+  const boundsHalfZ = count <= 4 ? 14.5 : count <= 6 ? 17.0 : 19.5;
+  const halfSize = Math.max(boundsHalfX, boundsHalfZ);
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 67 + 303);
+
+  // Vagones-corral de ganado a lo largo de los costados norte y sur de la formación ferroviaria
+  const corrals: CorralConfig[] = [];
+  const northCount = Math.ceil(corralCount / 2);
+  const southCount = corralCount - northCount;
+  const usableX = (boundsHalfX - 13) * 2;
+  const pushRailSide = (rowTotal: number, isNorth: boolean, startIdx: number): void => {
+    for (let i = 0; i < rowTotal; i++) {
+      const idx = startIdx + i;
+      const pal = PALETTE_12[idx % PALETTE_12.length]!;
+      const t = rowTotal === 1 ? 0.5 : i / (rowTotal - 1);
+      const cx = -usableX * 0.5 + t * usableX - 2.0; // dejar espacio a la locomotora en +X
+      const cz = isNorth ? -(boundsHalfZ - 4.3) : boundsHalfZ - 4.3;
+      corrals.push({
+        id: `corral-${idx + 1}`,
+        name: `Vagón ${pal.name}`,
+        colorHex: pal.hex,
+        colorCss: pal.css,
+        symbol: pal.symbol,
+        centerX: cx,
+        centerZ: cz,
+        halfX: 4.8,
+        halfZ: 3.6,
+        gateSide: isNorth ? 'south' : 'north',
+        spawnX: cx,
+        spawnZ: isNorth ? cz + 5.2 : cz - 5.2,
+        spawnYaw: isNorth ? 0 : Math.PI,
+      });
+    }
+  };
+  pushRailSide(southCount, false, 0);
+  pushRailSide(northCount, true, southCount);
+
+  // Plataformas de carga elevadas en el vagón central + rampas de acceso
+  const ramps: RampConfig[] = [
+    {
+      id: 'train-ramp-w',
+      x: -7.5,
+      z: 0,
+      halfX: 2.2,
+      halfZ: 2.6,
+      lowY: 0,
+      highY: 1.35,
+      axis: 'x+',
+    },
+    {
+      id: 'train-ramp-e',
+      x: 7.5,
+      z: 0,
+      halfX: 2.2,
+      halfZ: 2.6,
+      lowY: 0,
+      highY: 1.35,
+      axis: 'x-',
+    },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    // Plataforma elevada de techo de vagón central (ruta superior)
+    {
+      id: 'col-center-boxcar-roof',
+      label: 'Techo Vagón Central',
+      x: 0,
+      y: 0.675,
+      z: 0,
+      halfX: 5.3,
+      halfY: 0.675,
+      halfZ: 3.2,
+      walkableTop: true,
+    },
+    // Cajas de madera saltables en vagón oeste y vagón este
+    {
+      id: 'col-cargo-stack-w',
+      label: 'Cajas de Carga Oeste',
+      x: -18.5,
+      y: 0.55,
+      z: 1.2,
+      halfX: 2.0,
+      halfY: 0.55,
+      halfZ: 1.6,
+      walkableTop: true,
+    },
+    {
+      id: 'col-cargo-stack-e',
+      label: 'Cajas de Carga Este',
+      x: 16.5,
+      y: 0.55,
+      z: -1.0,
+      halfX: 2.0,
+      halfY: 0.55,
+      halfZ: 1.6,
+      walkableTop: true,
+    },
+    // Ténder de carbón frente a la locomotora (en extremo +X)
+    {
+      id: 'col-coal-tender',
+      label: 'Ténder de Carbón',
+      x: boundsHalfX - 4.0,
+      y: 1.3,
+      z: 0,
+      halfX: 3.4,
+      halfY: 1.3,
+      halfZ: 4.5,
+      walkableTop: false,
+    },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0
+        ? 'golden'
+        : i % 9 === 0
+          ? 'rooster'
+          : i % 5 === 0
+            ? 'chubby'
+            : i % 4 === 0
+              ? 'sprinter'
+              : 'common';
+    const cx = i === 0 ? 0 : (rng() * 2 - 1) * (boundsHalfX - 11);
+    const cz = i === 0 ? 0 : (rng() * 2 - 1) * (boundsHalfZ - 8.5);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: cx,
+      z: cz,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `tren-carga-${count}p`,
+    scenarioId: 'tren-carga',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX,
+    boundsHalfZ,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'railcar',
+    surfaceZones: [],
+    ramps,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: boundsHalfX + 8, z: 0, widthX: 12, depthZ: 7, wallHeight: 5.5 },
+    windmill: { x: -(boundsHalfX + 6), z: 0, baseRadius: 2, towerHeight: 6, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders: [],
+  };
+}
+
 /**
  * Genera un mapa escalado dinámicamente para 2 hasta 12 participantes y para
- * los escenarios La Granja o Granja Congelada, conservando las proporciones
- * naturales de personajes, gallinas y corrales.
+ * todos los escenarios, respetando las distribuciones espaciales propias de cada tema.
  */
 export function createScaledFarmMap(
   participantCount: number,
@@ -504,6 +1237,18 @@ export function createScaledFarmMap(
 ): FarmMapConfig {
   const scenarioDef = getScenarioDefinition(scenarioId);
   const count = Math.max(2, Math.min(12, Math.round(participantCount)));
+
+  // Escenarios con arquitectura espacial 100% propia (Etapa 1)
+  if (scenarioId === 'granja-congelada') {
+    return buildFrozenVillageMap(count, mode, teamCount, seed);
+  }
+  if (scenarioId === 'barco-pirata') {
+    return buildPirateShipMap(count, mode, teamCount, seed);
+  }
+  if (scenarioId === 'tren-carga') {
+    return buildCargoTrainMap(count, mode, teamCount, seed);
+  }
+
   const isFrozen = scenarioDef.isIce;
 
   // Caso clásico de 4 o menos participantes

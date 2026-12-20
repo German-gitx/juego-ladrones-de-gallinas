@@ -604,4 +604,57 @@ describe('SimulationWorld (headless 60Hz)', () => {
       expect(world.getSnapshot().players).toHaveLength(4);
     }
   });
+
+  it('valida la arquitectura espacial propia de Granja Congelada, Barco Pirata y Tren de Carga (sin río/puente y con 2..12 jugadores)', () => {
+    // 1. La Granja intacta con río y puente
+    const farm = createScaledFarmMap(4, 'free-for-all', 'la-granja');
+    expect(farm.hasRiver).not.toBe(false);
+    expect(farm.hasBridge).not.toBe(false);
+
+    // 2. Granja Congelada: lago helado central, iglús, sin río ni puente
+    const frozen = createScaledFarmMap(6, 'free-for-all', 'granja-congelada');
+    expect(frozen.hasRiver).toBe(false);
+    expect(frozen.hasBridge).toBe(false);
+    expect(frozen.corralStyle).toBe('igloo');
+    expect(frozen.corrals).toHaveLength(6);
+    expect(frozen.surfaceZones?.some((z) => z.kind === 'ice')).toBe(true);
+    expect(frozen.surfaceZones?.some((z) => z.kind === 'deepSnow')).toBe(true);
+
+    // 3. Barco Pirata: cubierta naval alargada, camarotes, rampas transitables a popa/proa
+    const pirate = createScaledFarmMap(8, 'free-for-all', 'barco-pirata');
+    expect(pirate.hasRiver).toBe(false);
+    expect(pirate.hasBridge).toBe(false);
+    expect(pirate.corralStyle).toBe('ship-cabin');
+    expect(pirate.corrals).toHaveLength(8);
+    expect((pirate.boundsHalfX ?? 0) > (pirate.boundsHalfZ ?? 0)).toBe(true);
+    expect((pirate.ramps?.length ?? 0)).toBeGreaterThanOrEqual(3);
+
+    // 4. Tren de Carga: vagones alargados, vagones-corral, plataforma elevada central
+    const train = createScaledFarmMap(12, 'free-for-all', 'tren-carga');
+    expect(train.hasRiver).toBe(false);
+    expect(train.hasBridge).toBe(false);
+    expect(train.corralStyle).toBe('railcar');
+    expect(train.corrals).toHaveLength(12);
+    expect((train.boundsHalfX ?? 0) > (train.boundsHalfZ ?? 0) * 2).toBe(true);
+
+    // Simular bots y gallinas en los 3 escenarios rediseñados sin NaN ni colapsos
+    for (const m of [frozen, pirate, train]) {
+      const world = createSimulationWorld(m, {
+        seed: 7777,
+        enableBots: true,
+        allBots: true,
+        participantCount: m.corrals.length,
+        countdownSec: 0,
+        matchDurationSec: 20,
+        scenarioId: m.scenarioId,
+        eventProfile: 'off',
+      });
+      for (let i = 0; i < 60 * 3; i++) {
+        world.stepFixed();
+      }
+      const snap = world.getSnapshot();
+      expect(snap.players.every((p) => Number.isFinite(p.position.x) && Number.isFinite(p.position.z))).toBe(true);
+      expect(snap.chickens.every((c) => Number.isFinite(c.position.x) && Number.isFinite(c.position.z))).toBe(true);
+    }
+  });
 });

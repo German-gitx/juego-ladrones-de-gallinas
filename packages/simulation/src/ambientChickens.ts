@@ -307,14 +307,18 @@ export function stepAmbientChickens(
           chicken.stateTimer = 2.4 + rng() * 2.8;
           const angle = rng() * Math.PI * 2;
           const radius = 4.0 + rng() * 10.5;
-          let tx = clamp(chicken.position.x + Math.cos(angle) * radius, -map.halfSize + 4, map.halfSize - 4);
-          let tz = clamp(chicken.position.z + Math.sin(angle) * radius, -map.halfSize + 4, map.halfSize - 4);
-          const riverZ = getRiverCenterZ(map, tx);
-          const hw = getRiverHalfWidth(map, tx);
-          if (Math.abs(tz - riverZ) < hw + 1.8) {
-            // Cruzar por el puente central si quiere ir al otro lado
-            tx = (rng() - 0.5) * 3.5;
-            tz = chicken.position.z >= 0 ? -9 : 9;
+          const boundX = (map.boundsHalfX ?? map.halfSize) - 4;
+          const boundZ = (map.boundsHalfZ ?? map.halfSize) - 4;
+          let tx = clamp(chicken.position.x + Math.cos(angle) * radius, -boundX, boundX);
+          let tz = clamp(chicken.position.z + Math.sin(angle) * radius, -boundZ, boundZ);
+          if (map.hasRiver !== false && map.hasBridge !== false) {
+            const riverZ = getRiverCenterZ(map, tx);
+            const hw = getRiverHalfWidth(map, tx);
+            if (Math.abs(tz - riverZ) < hw + 1.8) {
+              // Cruzar por el puente central si quiere ir al otro lado
+              tx = (rng() - 0.5) * 3.5;
+              tz = chicken.position.z >= 0 ? -9 : 9;
+            }
           }
           chicken.targetX = tx;
           chicken.targetZ = tz;

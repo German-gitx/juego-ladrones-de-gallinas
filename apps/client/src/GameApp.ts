@@ -9,7 +9,8 @@ import {
   type FarmMapConfig,
 } from '@chicken-heist/game-config';
 import { createSimulationWorld, type SimulationWorld } from '@chicken-heist/simulation';
-import { buildFarmScene, type BuiltFarmScene } from './render/FarmSceneBuilder.js';
+import type { BuiltFarmScene } from './render/FarmSceneBuilder.js';
+import { buildScenarioScene } from './render/scenarios/SceneRegistry.js';
 import { createCharacterRig, type CharacterRig } from './render/CharacterRig.js';
 import { createFoxSpriteTexture } from './render/CharacterSprites.js';
 import { createChickenRig, type ChickenRig } from './render/ChickenModel.js';
@@ -143,7 +144,7 @@ export class GameApp {
       matchDurationSec: 9999,
     });
 
-    this.farm = buildFarmScene(this.activeMap);
+    this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
 
     this.vfx = new VfxSystem();
@@ -470,7 +471,7 @@ export class GameApp {
     this.scene.remove(this.farm.group);
     this.farm.dispose();
     this.activeMap = nextMap;
-    this.farm = buildFarmScene(this.activeMap);
+    this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
@@ -543,7 +544,7 @@ export class GameApp {
     this.scene.remove(this.farm.group);
     this.farm.dispose();
     this.activeMap = nextMap;
-    this.farm = buildFarmScene(this.activeMap);
+    this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);

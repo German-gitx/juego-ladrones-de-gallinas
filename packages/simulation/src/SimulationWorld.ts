@@ -35,7 +35,12 @@ import {
   type FarmMapConfig,
 } from '@chicken-heist/game-config';
 import { resolveBodyCollisions } from './physics.js';
-import { getRiverCenterZ, getRiverHalfWidth, sampleSurface } from './terrain.js';
+import {
+  getRiverCenterZ,
+  getRiverHalfWidth,
+  sampleSurface,
+  sampleSurfaceZone,
+} from './terrain.js';
 import { createChickenPersonality, stepAmbientChickens } from './ambientChickens.js';
 import { BotAIController } from './botAI.js';
 
@@ -587,14 +592,18 @@ export function createSimulationWorld(
       chickens.push(ch);
     }
 
+    const boundX = (map.boundsHalfX ?? map.halfSize) - 6;
+    const boundZ = (map.boundsHalfZ ?? map.halfSize) - 5;
     ITEM_SPAWN_POINTS.forEach((pt, idx) => {
-      const s = sampleSurface(map, pt.x, pt.z, 2);
+      const ix = clamp(pt.x, -boundX, boundX);
+      const iz = clamp(pt.z, -boundZ, boundZ);
+      const s = sampleSurface(map, ix, iz, 2);
       items.push({
         id: `item-${idx + 1}`,
         kind: pt.kind,
-        x: pt.x,
+        x: ix,
         y: s.groundY + 0.5,
-        z: pt.z,
+        z: iz,
         active: true,
         respawnTimer: 0,
       });
@@ -1308,11 +1317,15 @@ export function createSimulationWorld(
 
     let sx = 0;
     let sz = 0;
+    const spawnHalfX = (map.boundsHalfX ?? map.halfSize) - 10;
+    const spawnHalfZ = (map.boundsHalfZ ?? map.halfSize) * 0.45;
     for (let attempt = 0; attempt < 12; attempt++) {
-      const cx = (rng() * 2 - 1) * (map.halfSize - 10);
-      const cz = (rng() * 2 - 1) * (map.halfSize * 0.45);
-      const rZ = getRiverCenterZ(map, cx);
-      if (Math.abs(cz - rZ) < getRiverHalfWidth(map, cx) + 2.5) continue;
+      const cx = (rng() * 2 - 1) * spawnHalfX;
+      const cz = (rng() * 2 - 1) * spawnHalfZ;
+      if (map.hasRiver !== false) {
+        const rZ = getRiverCenterZ(map, cx);
+        if (Math.abs(cz - rZ) < getRiverHalfWidth(map, cx) + 2.5) continue;
+      }
       const tooClose = players.some((p) => dist2D(cx, cz, p.position.x, p.position.z) < 7.5);
       if (!tooClose) {
         sx = cx;
@@ -1559,9 +1572,11 @@ export function createSimulationWorld(
     const slowMult = player.slowTimer > 0 ? 0.56 : 1.0;
     const eventSpeedMult = match.activeEvent?.id === 'super-speed' ? 1.38 : 1.0;
     const waterFactor = player.inWater ? map.river.speedMultiplier : 1.0;
+    const surfaceZone = sampleSurfaceZone(map, player.position.x, player.position.z);
     const maxSpeed =
       (input.sprint ? cfg.runSpeed : cfg.walkSpeed) *
       waterFactor *
+      surfaceZone.speedMult *
       carrySpeedMult *
       boostMult *
       slowMult *
@@ -1570,13 +1585,20 @@ export function createSimulationWorld(
     const desiredVz = worldDirZ * maxSpeed;
 
     if (player.dashTimer <= 0 && player.stunTimer <= 0) {
-      // En Granja Congelada el río helado es resbaladizo (baja fricción)
-      const iceFrictionMult = map.isFrozen && player.inWater ? 0.22 : 1.0;
-      const controlFactor = (player.grounded ? 1.0 : cfg.airControl) * iceFrictionMult;
+      // Zonas de superficie especiales (lago helado resbaladizo, cubierta mojada, nieve profunda)
+      const legacyIceMult = map.isFrozen && player.inWater ? 0.22 : 1.0;
+      const surfaceFrictionMult = Math.min(legacyIceMult, surfaceZone.frictionMult);
+      const controlFactor = (player.grounded ? 1.0 : cfg.airControl) * surfaceFrictionMult;
       const rate = (inputLen > 0.05 ? cfg.acceleration : cfg.deceleration) * controlFactor;
       const blend = clamp(rate * dt, 0, 1);
       player.velocity.x += (desiredVx - player.velocity.x) * blend;
       player.velocity.z += (desiredVz - player.velocity.z) * blend;
+
+      // En Barco Pirata, un suave balanceo lateral por oleaje añade dinamismo sin molestar
+      if (map.scenarioId === 'barco-pirata' && player.grounded) {
+        const waveSway = Math.sin(tick * SIMULATION_CONFIG.fixedDt * 1.15) * 1.15;
+        player.velocity.z += waveSway * dt;
+      }
     } else if (player.stunTimer > 0) {
       player.velocity.x *= Math.max(0, 1 - 3.5 * dt);
       player.velocity.z *= Math.max(0, 1 - 3.5 * dt);

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.8.0] - 2026-12-19
+### Rediseño Artístico y Funcional de Escenarios — Etapa 1
+- **Arquitectura modular de escenarios (`farmMap.ts`, `terrain.ts`, `physics.ts`, `SceneRegistry.ts`):** Soporte nativo para arenas sin río/puente (`hasRiver`, `hasBridge`), dimensiones rectangulares/alargadas (`boundsHalfX`, `boundsHalfZ`), rampas transitables (`ramps`), zonas de superficie (`surfaceZones`: hielo resbaladizo, nieve profunda, cubierta mojada) y estilos temáticos de corral (`corralStyle`), conservando **La Granja** 100% intacta.
+- **Escenario 02 — Granja Congelada (`FrozenVillageBuilder.ts`):** Aldea invernal radial alrededor de un lago congelado irregular central con shader GLSL de hielo y grietas animadas, **iglús temáticos** como corrales, gran cabaña alpina con humo animado, pinos nevados instanciados, muñecos de nieve, faroles cálidos, cristales de hielo y montañas nevadas.
+- **Escenario 04 — Barco Pirata (`PirateShipBuilder.ts`):** Gran galeón pirata navegando sobre un océano animado con shader GLSL de olas y espuma, proa con bauprés, alcázar de popa con timón, escaleras transitables, mástil central con vela hinchada, cañones, cofres del tesoro, barriles rodantes, gaviotas, islas lejanas y **camarotes piratas** como corrales.
+- **Escenario 03 — Tren de Carga (`CargoTrainBuilder.ts`):** Tren de vapor en movimiento con locomotora detallada y vapor animado, vagones de carga interconectados, ruedas giratorias, plataforma elevada central con rampas, paisaje exterior en desplazamiento continuo (vías, traviesas, postes, pinos y montañas), arco de túnel periódico y **vagones de transporte animal** como corrales.
+- **Minimapa 2D y audio ambiental temático (`UIManager.ts`, `SoundManager.ts`):** Minimapa adaptado a la forma real de cada escenario (lago helado, galeón en el mar, vagones sobre el cañón) y efectos ambientales específicos (campanilla helada, oleaje marino, traqueteo rítmico de rieles).
+- **Pruebas y verificación visual:** **32/32 pruebas unitarias** pasadas, `npm run build` con 0 errores y validación visual en navegador de los 3 escenarios.
+
 ## [0.7.0] - 2026-12-16
 ### Yermain Games, Selección Online Visual, 24 Personajes, 16 Escenarios + Música y Soporte Táctil Completo
 - **Identidad oficial `Yermain Games` (Etapa 3):** Logotipo SVG escalable permanente en el Menú Principal (*Creado por Yermain Games*), splash animado del estudio (`Yermain Games PRESENTA`, 2.6 s, omitible) antes del intro cartoon y modal oficial de **Créditos**.
