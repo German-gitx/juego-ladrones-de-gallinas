@@ -1,6 +1,6 @@
 # SPEC 01 — Plantilla de rediseño de escenarios y comando /spec-escenario
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** —
 > **Fecha:** 2026-12-20
 > **Objetivo:** Crear una plantilla de rediseño de escenarios, extraída del patrón de El Volcán, y un comando `/spec-escenario <nombre>` que la convierta en un spec propio para cada escenario.
