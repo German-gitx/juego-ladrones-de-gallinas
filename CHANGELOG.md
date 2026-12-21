@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Sin publicar] - Rama `spec-02-escenario-castillo-encantado`
+### Escenario 06 — El Castillo Encantado rediseñado (SPEC 02)
+- **Arena propia** (`buildCastleMap`, `castle.ts`, `CastleBuilder.ts`): patio cuadrado de 36 a 60 unidades de semilado según participantes, cuatro cuadrantes con muros y puertas, plaza de piedra pulida y un foso encantado que rodea el salón del trono con la gallina dorada.
+- **Torreones** como corrales (`castle-tower`, hasta 12) con escaleras de acceso y rampa de subida.
+- **Mecánicas:** el foso hace soltar las gallinas y aturde; cuatro puentes levadizos se alzan por turnos (14 s de ciclo, aviso de 2 s, 4 s alzados, nunca más de dos a la vez); niebla fantasmal cada 60 s (aviso de 3 s, 15 s activa) que espesa la niebla sin bloquear el movimiento. Bots y gallinas ambientales esquivan el foso y cruzan por puentes libres.
+- **Escena y efectos:** agua del foso con shader de destellos, antorchas animadas, cristales y hadas, puentes con farolillos rojos de aviso, muralla con almenas instanciadas y mallas estáticas fusionadas por material; variante `low` sin shader.
+- **Audio y HUD:** goteo del foso, cadenas y campanada (`AUDIO_CATALOG.md`); minimapa con foso y puentes (parpadeo en aviso) y avisos breves.
+- **Pruebas:** nuevo `castle.test.ts` (21 pruebas) con partida de 12 bots; 64 pruebas del repositorio pasan.
+
 ## [Sin publicar] - Rama `feat/escenario-volcan`
 ### Escenario 05 — El Volcán rediseñado
 - **Arena radial propia** (sin río ni puente de La Granja): isla central con la gallina dorada, lago de lava con 3 puentes en rampa y anillo exterior, adaptada a 2–12 participantes.

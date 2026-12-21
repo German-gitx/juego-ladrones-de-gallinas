@@ -8,7 +8,7 @@ import {
   getScenarioDefinition,
   type FarmMapConfig,
 } from '@chicken-heist/game-config';
-import { createSimulationWorld, type SimulationWorld } from '@chicken-heist/simulation';
+import { createSimulationWorld, drawbridgePhase, fogPhase, type SimulationWorld } from '@chicken-heist/simulation';
 import type { BuiltFarmScene } from './render/FarmSceneBuilder.js';
 import { buildScenarioScene } from './render/scenarios/SceneRegistry.js';
 import { createCharacterRig, type CharacterRig } from './render/CharacterRig.js';
@@ -89,6 +89,11 @@ export class GameApp {
   private baseSunIntensity = 1.45;
   private baseHemiIntensity = 0.92;
   private baseBgHex = 0x88d4fb;
+  /** Cuánta niebla fantasmal hay ahora en el castillo (0 = despejado, 1 = espesa). */
+  private castleFogMix = 0;
+  /** Última fase conocida de cada puente y de la niebla, para sonar solo al empezar el aviso. */
+  private prevBridgePhases: string[] = [];
+  private prevFogPhase = 'idle';
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -382,11 +387,21 @@ export class GameApp {
 
     // Niebla y luz rojizas en el cráter; el resto de escenarios usa la niebla azulada
     const isVolcano = this.activeMap.scenarioId === 'el-volcan';
-    (this.scene.fog as THREE.Fog).color.setHex(isVolcano ? 0x5a2326 : 0xb3e4ff);
+    const isCastle = this.activeMap.scenarioId === 'castillo-encantado';
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(isVolcano ? 0x5a2326 : isCastle ? 0x3b3d6b : 0xb3e4ff);
     if (isVolcano && timeOfDay === 'day') {
       this.sunLight.color.setHex(0xffd0a8);
       this.hemiLight.color.setHex(0xffc4a3);
     }
+    // El Castillo: luz fría violeta; la niebla fantasmal se ajusta cada frame
+    if (isCastle && timeOfDay === 'day') {
+      this.sunLight.color.setHex(0xcfd2ff);
+      this.hemiLight.color.setHex(0xa6aee6);
+    }
+    this.castleFogMix = 0;
+    fog.near = 95;
+    fog.far = this.qualityManager?.getSettings().fogFar ?? 220;
 
     this.baseSunIntensity = this.sunLight.intensity;
     this.baseHemiIntensity = this.hemiLight.intensity;
@@ -505,6 +520,8 @@ export class GameApp {
     this.lastSfxImpactTick = -1;
     this.lastSfxCaptureTick = -1;
     this.lastSfxDeliverTick = -1;
+    this.prevBridgePhases = [];
+    this.prevFogPhase = 'idle';
     this.lastMatchPhase = '';
     this.syncEntityVisuals(this.world.getSnapshot());
 
@@ -562,6 +579,8 @@ export class GameApp {
     this.lastSfxImpactTick = -1;
     this.lastSfxCaptureTick = -1;
     this.lastSfxDeliverTick = -1;
+    this.prevBridgePhases = [];
+    this.prevFogPhase = 'idle';
     this.lastMatchPhase = '';
 
     const mode = payload.isSpectator ? 'panoramic' : 'isometric';
@@ -801,6 +820,16 @@ export class GameApp {
       mesh.quaternion.copy(camQuat);
     }
 
+    // Niebla fantasmal del Castillo: se espesa con el aviso y la fase activa, y se disipa sola
+    if (this.activeMap.castle) {
+      const phase = fogPhase(snap.elapsedTime);
+      const target = phase === 'active' ? 1 : phase === 'warn' ? 0.25 : 0;
+      this.castleFogMix += (target - this.castleFogMix) * Math.min(1, frameDt * 1.6);
+      const fog = this.scene.fog as THREE.Fog;
+      fog.near = 95 * (1 - 0.55 * this.castleFogMix);
+      fog.far = this.qualityManager.getSettings().fogFar * (1 - 0.55 * this.castleFogMix);
+    }
+
     this.farm.updateVisuals(
       snap.elapsedTime,
       snap.windmillAngle,
@@ -812,6 +841,11 @@ export class GameApp {
       const posAttr = this.weatherPoints.geometry.attributes.position as THREE.BufferAttribute;
       const fxMode = (this.weatherPoints.userData.fxMode as string) || this.weatherKind;
       const span = this.activeMap.halfSize * 2.2;
+      // Castillo en calidad baja: la mitad de las partículas
+      if (this.activeMap.castle) {
+        const half = !this.qualityManager.getSettings().enableSway;
+        this.weatherPoints.geometry.setDrawRange(0, half ? Math.floor(posAttr.count / 2) : posAttr.count);
+      }
       for (let i = 0; i < posAttr.count; i++) {
         let x = posAttr.getX(i);
         let y = posAttr.getY(i);
@@ -881,6 +915,31 @@ export class GameApp {
           break;
         }
       }
+
+      // Castillo: cadenas al empezar el aviso de un puente (más bajas cuanto más lejos) y campanada ante la niebla
+      const castle = this.activeMap.castle;
+      if (castle) {
+        const bridgeDist = (axis: string): number => {
+          const r = castle.moatInnerHalf + (castle.moatOuterHalf - castle.moatInnerHalf) / 2;
+          const bx = axis === 'x+' ? r : axis === 'x-' ? -r : 0;
+          const bz = axis === 'z+' ? r : axis === 'z-' ? -r : 0;
+          return Math.hypot(primary.position.x - bx, primary.position.z - bz);
+        };
+        castle.bridgeAxes.forEach((axis, i) => {
+          const phase = drawbridgePhase(i, snap.elapsedTime);
+          if (phase === 'warn' && this.prevBridgePhases[i] !== 'warn') {
+            this.soundManager.playCastleChains(Math.max(0.25, 1 - bridgeDist(axis) / 45));
+            if (bridgeDist(axis) < 30) this.uiManager.showNarratorSubtitle('¡Se alza un puente levadizo!');
+          }
+          this.prevBridgePhases[i] = phase;
+        });
+        const fog = fogPhase(snap.elapsedTime);
+        if (fog === 'warn' && this.prevFogPhase !== 'warn') {
+          this.soundManager.playCastleBell();
+          this.uiManager.showNarratorSubtitle('Llega la niebla fantasmal…');
+        }
+        this.prevFogPhase = fog;
+      }
     }
 
     const r0 = performance.now();
@@ -915,7 +974,8 @@ export class GameApp {
         snap.chickens,
         this.onlineActive ? this.onlineLocalPlayerId : null,
         this.onlineActive && this.onlineIsSpectator,
-        this.tournament.isActive() ? this.tournament.getRoundInfo() : undefined
+        this.tournament.isActive() ? this.tournament.getRoundInfo() : undefined,
+        snap.elapsedTime
       );
       this.uiManager.updateDiagnostics({
         fps: this.smoothFps,

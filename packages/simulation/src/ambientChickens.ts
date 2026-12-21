@@ -1,4 +1,5 @@
 import { isLavaAt, lavaEscapePoint } from './volcano.js';
+import { castleSafeWanderPoint, isInMoatRing, moatEscapePoint } from './castle.js';
 import { sampleSurface } from './terrain.js';
 import { clamp, copyVec3, dampAngle, dist2D } from '@chicken-heist/shared';
 import type {
@@ -325,6 +326,9 @@ export function stepAmbientChickens(
           if (isLavaAt(map, tx, tz)) {
             ({ x: tx, z: tz } = lavaEscapePoint(map, tx, tz));
           }
+          if (map.castle) {
+            ({ x: tx, z: tz } = castleSafeWanderPoint(map, chicken.position, { x: tx, z: tz }));
+          }
           chicken.targetX = tx;
           chicken.targetZ = tz;
         }
@@ -388,6 +392,19 @@ export function stepAmbientChickens(
       desiredVz = tz * side;
     }
 
+    // El Castillo: ante el foso, la gallina se escabulle por la orilla
+    if (
+      map.castle &&
+      isInMoatRing(map, chicken.position.x + desiredVx * 0.45, chicken.position.z + desiredVz * 0.45) &&
+      !isInMoatRing(map, chicken.position.x, chicken.position.z)
+    ) {
+      const tx = -desiredVz;
+      const tz = desiredVx;
+      const side = isInMoatRing(map, chicken.position.x + tx * 0.45, chicken.position.z + tz * 0.45) ? -1 : 1;
+      desiredVx = tx * side;
+      desiredVz = tz * side;
+    }
+
     // Integrar física de la gallina
     const accel = chicken.aiState === 'flee' || chicken.aiState === 'panic' ? 15 : 8.5;
     chicken.velocity.x += (desiredVx - chicken.velocity.x) * Math.min(1, accel * dt);
@@ -409,6 +426,15 @@ export function stepAmbientChickens(
     // Si aun así cae (empujón o lanzamiento), aletea de vuelta a tierra firme
     if (chicken.position.y < -0.15 && isLavaAt(map, chicken.position.x, chicken.position.z)) {
       const safe = lavaEscapePoint(map, chicken.position.x, chicken.position.z);
+      chicken.position.x = safe.x;
+      chicken.position.z = safe.z;
+      chicken.position.y = sampleSurface(map, safe.x, safe.z, 2).groundY + 0.6;
+      chicken.velocity.x = 0;
+      chicken.velocity.z = 0;
+      chicken.velocity.y = 3;
+    }
+    if (map.castle && chicken.position.y < -0.15 && isInMoatRing(map, chicken.position.x, chicken.position.z)) {
+      const safe = moatEscapePoint(map, chicken.position.x, chicken.position.z);
       chicken.position.x = safe.x;
       chicken.position.z = safe.z;
       chicken.position.y = sampleSurface(map, safe.x, safe.z, 2).groundY + 0.6;

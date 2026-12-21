@@ -1,9 +1,10 @@
 import { clamp, smoothstep } from '@chicken-heist/shared';
 import type { FarmMapConfig } from '@chicken-heist/game-config';
 import { sampleVolcanoY } from './volcano.js';
+import { sampleCastleY } from './castle.js';
 
 export interface SurfaceZoneSample {
-  readonly kind: 'ice' | 'deepSnow' | 'wetDeck' | 'lava' | 'boost' | null;
+  readonly kind: 'ice' | 'deepSnow' | 'wetDeck' | 'lava' | 'boost' | 'polishedStone' | null;
   readonly speedMult: number;
   readonly frictionMult: number;
 }
@@ -73,6 +74,9 @@ export function sampleBaseTerrainY(map: FarmMapConfig, x: number, z: number): nu
   }
 
   if (map.volcano) return sampleVolcanoY(map, x, z);
+
+  // Castillo: patio, foso hundido y puentes; las escaleras de las torres se suman después
+  if (map.castle) y = sampleCastleY(map, x, z);
 
   // Cauce del río con transición suave en orillas y anchura orgánica variable (solo si el escenario tiene río)
   if (map.hasRiver !== false) {

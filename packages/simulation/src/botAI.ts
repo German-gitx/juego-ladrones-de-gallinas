@@ -1,4 +1,5 @@
 import { isInActiveHotZone, isLavaAt, volcanoWaypoint } from './volcano.js';
+import { castleWaypoint, isMoatAt } from './castle.js';
 import { clamp, dist2D } from '@chicken-heist/shared';
 import type {
   BotDifficulty,
@@ -215,6 +216,11 @@ export class BotAIController {
       ({ x: goalX, z: goalZ } = volcanoWaypoint(map, bot.position, { x: goalX, z: goalZ }));
     }
 
+    // El Castillo: puertas de los muros, rodeo del foso y puentes que no se vayan a alzar
+    if (map.castle) {
+      ({ x: goalX, z: goalZ } = castleWaypoint(map, bot.position, { x: goalX, z: goalZ }, elapsedTime));
+    }
+
     // 4. Detección de atascos y recuperación con salto + rodeo tangencial
     const progress = dist2D(bot.position.x, bot.position.z, mem.lastX, mem.lastZ);
     if (progress < 0.18) {
@@ -246,12 +252,13 @@ export class BotAIController {
       dz = nz;
     }
 
-    // Último filtro: no pisar lava ni una zona caliente activa
-    if (map.volcano) {
+    // Último filtro: no pisar lava, una zona caliente activa ni el foso
+    if (map.volcano || map.castle) {
       const unsafe = (vx: number, vz: number): boolean =>
         [1.1, 2.2].some((step) => {
           const x = bot.position.x + vx * step;
           const z = bot.position.z + vz * step;
+          if (map.castle) return isMoatAt(map, x, z, elapsedTime);
           return isLavaAt(map, x, z) || isInActiveHotZone(map, x, z, elapsedTime);
         });
       if (unsafe(dx, dz)) {

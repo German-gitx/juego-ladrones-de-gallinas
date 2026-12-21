@@ -38,7 +38,7 @@ export interface WindmillConfig {
   readonly bladeAngularSpeed: number;
 }
 
-export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar' | 'lava-hut';
+export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar' | 'lava-hut' | 'castle-tower';
 
 export interface VolcanoConfig {
   /** Radio de la isla central. */
@@ -53,6 +53,25 @@ export interface VolcanoConfig {
   readonly hazardSeed: number;
 }
 
+export interface CastleConfig {
+  /** Semilado del salón del trono (cuadrado central). */
+  readonly moatInnerHalf: number;
+  /** Semilado exterior del foso cuadrado. */
+  readonly moatOuterHalf: number;
+  /** Altura del agua del foso, por debajo del patio. */
+  readonly moatY: number;
+  /** Eje de cada puente levadizo; el índice marca su turno en el ciclo. */
+  readonly bridgeAxes: readonly ('x+' | 'x-' | 'z+' | 'z-')[];
+  readonly bridgeHalfWidth: number;
+  /** Altura de la base de cada torreón, a la que suben las escaleras. */
+  readonly towerBaseHeight: number;
+  /** Los muros interiores sobre los ejes arrancan en `wallStart` (fin de la plaza) y llegan a `wallEnd`. */
+  readonly wallStart: number;
+  readonly wallEnd: number;
+  /** Semiancho de la puerta abierta a mitad de cada muro. */
+  readonly doorHalfWidth: number;
+}
+
 export interface GeyserConfig {
   readonly id: string;
   readonly x: number;
@@ -62,7 +81,7 @@ export interface GeyserConfig {
 
 export interface SurfaceZoneConfig {
   readonly id: string;
-  readonly kind: 'ice' | 'deepSnow' | 'wetDeck' | 'lava' | 'boost';
+  readonly kind: 'ice' | 'deepSnow' | 'wetDeck' | 'lava' | 'boost' | 'polishedStone';
   readonly shape: 'ellipse' | 'rect';
   readonly x: number;
   readonly z: number;
@@ -93,6 +112,7 @@ export interface FarmMapConfig {
   /** Límite circular de la arena (tiene prioridad visual sobre el cuadrado). */
   readonly boundsRadius?: number;
   readonly volcano?: VolcanoConfig;
+  readonly castle?: CastleConfig;
   readonly geysers?: readonly GeyserConfig[];
   readonly hasRiver?: boolean;
   readonly hasBridge?: boolean;
@@ -1410,6 +1430,248 @@ function buildVolcanoMap(
 }
 
 /**
+ * Escenario 06 — Castillo Encantado:
+ * Patio cuadrado con torreones-corral en el perímetro (cuatro esquinas y después los lados),
+ * un foso cuadrado central con el salón del trono y cuatro puentes levadizos sobre los ejes.
+ * Muros interiores, terreno y peligros llegan en los pasos siguientes del SPEC 02.
+ */
+function buildCastleMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('castillo-encantado');
+  const halfSize = count <= 4 ? 36 : count <= 6 ? 42 : count <= 8 ? 48 : count <= 10 ? 54 : 60;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 47 + 606);
+
+  const castle: CastleConfig = {
+    moatInnerHalf: 6,
+    moatOuterHalf: 10,
+    moatY: -0.7,
+    bridgeAxes: ['x+', 'z+', 'x-', 'z-'],
+    bridgeHalfWidth: 2.4,
+    towerBaseHeight: 0.8,
+    wallStart: 17,
+    wallEnd: halfSize - 0.5,
+    doorHalfWidth: 3.2,
+  };
+
+  // Las cuatro primeras torres van en las esquinas (opuestas primero) y las demás en los lados
+  const cornerOff = halfSize - 8;
+  const sideOff = halfSize * 0.45;
+  const slots: { x: number; z: number; gate: CorralConfig['gateSide'] }[] = [
+    { x: -cornerOff, z: -cornerOff, gate: 'east' },
+    { x: cornerOff, z: cornerOff, gate: 'west' },
+    { x: cornerOff, z: -cornerOff, gate: 'west' },
+    { x: -cornerOff, z: cornerOff, gate: 'east' },
+    { x: -sideOff, z: -cornerOff, gate: 'south' },
+    { x: sideOff, z: cornerOff, gate: 'north' },
+    { x: cornerOff, z: -sideOff, gate: 'west' },
+    { x: -cornerOff, z: sideOff, gate: 'east' },
+    { x: sideOff, z: -cornerOff, gate: 'south' },
+    { x: -sideOff, z: cornerOff, gate: 'north' },
+    { x: cornerOff, z: sideOff, gate: 'west' },
+    { x: -cornerOff, z: -sideOff, gate: 'east' },
+  ];
+  const gateDir = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as const;
+  const towerHalfX = 5.0;
+  const towerHalfZ = 4.8;
+
+  const corrals: CorralConfig[] = [];
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const slot = slots[i % slots.length]!;
+    const [dx, dz] = gateDir[slot.gate];
+    const reachX = dx !== 0 ? towerHalfX : 0;
+    const reachZ = dz !== 0 ? towerHalfZ : 0;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Torreón ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: slot.x,
+      centerZ: slot.z,
+      halfX: towerHalfX,
+      halfZ: towerHalfZ,
+      gateSide: slot.gate,
+      // Al otro lado de la puerta, en el patio y lejos del foso
+      spawnX: slot.x + dx * (reachX + 2.4),
+      spawnZ: slot.z + dz * (reachZ + 2.4),
+      spawnYaw: Math.atan2(dx, dz),
+    });
+  }
+
+  // Cada torreón es una plataforma elevada a la que se sube por una escalera frente a su puerta
+  const stairLen = 2.0;
+  const stairAxis = { north: 'z+', south: 'z-', east: 'x-', west: 'x+' } as const;
+  const ramps: RampConfig[] = corrals.flatMap((c): RampConfig[] => {
+    const [dx, dz] = gateDir[c.gateSide];
+    const reachX = dx !== 0 ? c.halfX : 0;
+    const reachZ = dz !== 0 ? c.halfZ : 0;
+    return [
+      {
+        id: `ramp-${c.id}-floor`,
+        x: c.centerX,
+        z: c.centerZ,
+        halfX: c.halfX,
+        halfZ: c.halfZ,
+        lowY: castle.towerBaseHeight,
+        highY: castle.towerBaseHeight,
+        axis: 'x+',
+      },
+      {
+        id: `ramp-${c.id}-stairs`,
+        x: c.centerX + dx * (reachX + stairLen / 2),
+        z: c.centerZ + dz * (reachZ + stairLen / 2),
+        halfX: dx !== 0 ? stairLen / 2 : c.halfX,
+        halfZ: dz !== 0 ? stairLen / 2 : c.halfZ,
+        lowY: 0,
+        highY: castle.towerBaseHeight,
+        axis: stairAxis[c.gateSide],
+      },
+    ];
+  });
+
+  // Suelo de piedra pulida: anillo de plaza alrededor del foso, por donde salen los puentes
+  const plazaOut = castle.wallStart;
+  const plazaMid = (castle.moatOuterHalf + plazaOut) / 2;
+  const plazaHalf = (plazaOut - castle.moatOuterHalf) / 2;
+  const polished = (id: string, x: number, z: number, rx: number, rz: number): SurfaceZoneConfig => ({
+    id,
+    kind: 'polishedStone',
+    shape: 'rect',
+    x,
+    z,
+    rx,
+    rz,
+    speedMult: 1.0,
+    frictionMult: 0.85,
+  });
+  const surfaceZones: SurfaceZoneConfig[] = [
+    polished('plaza-n', 0, -plazaMid, plazaOut, plazaHalf),
+    polished('plaza-s', 0, plazaMid, plazaOut, plazaHalf),
+    polished('plaza-w', -plazaMid, 0, plazaHalf, castle.moatOuterHalf),
+    polished('plaza-e', plazaMid, 0, plazaHalf, castle.moatOuterHalf),
+  ];
+
+  // Muros interiores sobre los ejes: parten de la plaza y llegan al perímetro, con una puerta de 6,4
+  const wallStart = castle.wallStart;
+  const wallEnd = castle.wallEnd;
+  const wallMid = (wallStart + wallEnd) / 2;
+  const doorHalf = castle.doorHalfWidth;
+  const wallHalfThick = 0.4;
+  const wallHalfY = 1.5;
+  const wallSegments: [number, number][] = [
+    [wallStart, wallMid - doorHalf],
+    [wallMid + doorHalf, wallEnd],
+  ];
+  const wallColliders: BoxCollider[] = [];
+  for (const sign of [1, -1]) {
+    wallSegments.forEach(([a, b], idx) => {
+      const mid = ((a + b) / 2) * sign;
+      const half = (b - a) / 2;
+      const tag = `${sign > 0 ? 'p' : 'n'}${idx}`;
+      wallColliders.push({
+        id: `col-castle-wall-x${tag}`,
+        label: 'Muro del Castillo',
+        x: mid,
+        y: wallHalfY,
+        z: 0,
+        halfX: half,
+        halfY: wallHalfY,
+        halfZ: wallHalfThick,
+        walkableTop: false,
+      });
+      wallColliders.push({
+        id: `col-castle-wall-z${tag}`,
+        label: 'Muro del Castillo',
+        x: 0,
+        y: wallHalfY,
+        z: mid,
+        halfX: wallHalfThick,
+        halfY: wallHalfY,
+        halfZ: half,
+        walkableTop: false,
+      });
+    });
+  }
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  const lo = castle.moatOuterHalf + 3;
+  const hi = halfSize - 6;
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0
+        ? 'golden'
+        : i % 9 === 0
+          ? 'rooster'
+          : i % 5 === 0
+            ? 'chubby'
+            : i % 4 === 0
+              ? 'sprinter'
+              : 'common';
+    let x = 0;
+    let z = 0;
+    if (i > 0) {
+      // En los cuadrantes del patio: fuera del foso, de los ejes (muros) y de las torres
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const cx = (rng() * 2 - 1) * hi;
+        const cz = (rng() * 2 - 1) * hi;
+        const nearTower = corrals.some((c) => Math.hypot(cx - c.centerX, cz - c.centerZ) < 8.5);
+        const nearSpawn = corrals.some((c) => Math.hypot(cx - c.spawnX, cz - c.spawnZ) < 2.5);
+        if (Math.max(Math.abs(cx), Math.abs(cz)) < lo || Math.abs(cx) < 3 || Math.abs(cz) < 3) continue;
+        if (nearTower || nearSpawn) continue;
+        x = cx;
+        z = cz;
+        break;
+      }
+      if (x === 0 && z === 0) {
+        x = lo + 2;
+        z = lo + 2;
+      }
+    }
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      // La gallina dorada espera en el salón del trono: hay que cruzar un puente
+      x,
+      z,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `castillo-encantado-${count}p`,
+    scenarioId: 'castillo-encantado',
+    name: scenarioDef.name,
+    halfSize,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'castle-tower',
+    surfaceZones,
+    ramps,
+    castle,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    // Fuera de la arena: no hay granero ni molino en el castillo
+    barn: { x: 0, z: -(halfSize + 30), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 30, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...wallColliders, ...buildCorralWallColliders(corrals)],
+    cylinderColliders: [],
+  };
+}
+
+/**
  * Genera un mapa escalado dinámicamente para 2 hasta 12 participantes y para
  * todos los escenarios, respetando las distribuciones espaciales propias de cada tema.
  */
@@ -1436,6 +1698,10 @@ export function createScaledFarmMap(
 
   if (scenarioId === 'el-volcan') {
     return buildVolcanoMap(count, mode, teamCount, seed);
+  }
+
+  if (scenarioId === 'castillo-encantado') {
+    return buildCastleMap(count, mode, teamCount, seed);
   }
 
   const isFrozen = scenarioDef.isIce;

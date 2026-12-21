@@ -47,6 +47,7 @@ import {
   isLavaAt,
   lavaEscapePoint,
 } from './volcano.js';
+import { isInMoatRing, isMoatAt, moatEscapePoint } from './castle.js';
 import { createChickenPersonality, stepAmbientChickens } from './ambientChickens.js';
 import { BotAIController } from './botAI.js';
 
@@ -616,6 +617,17 @@ export function createSimulationWorld(
       }
       if (isLavaAt(map, ix, iz)) {
         ({ x: ix, z: iz } = lavaEscapePoint(map, ix, iz));
+      }
+      if (map.castle) {
+        // Castillo: nada de objetos en el foso ni dentro de un muro
+        if (isInMoatRing(map, ix, iz)) ({ x: ix, z: iz } = moatEscapePoint(map, ix, iz));
+        for (const box of map.boxColliders) {
+          if (box.walkableTop) continue;
+          if (Math.abs(ix - box.x) > box.halfX + 0.6 || Math.abs(iz - box.z) > box.halfZ + 0.6) continue;
+          // Sale por el lado más fino del muro
+          if (box.halfX < box.halfZ) ix = box.x + (ix >= box.x ? 1 : -1) * (box.halfX + 1.2);
+          else iz = box.z + (iz >= box.z ? 1 : -1) * (box.halfZ + 1.2);
+        }
       }
       const s = sampleSurface(map, ix, iz, 2);
       items.push({
@@ -1362,6 +1374,24 @@ export function createSimulationWorld(
       sz = Math.sin(angle) * r;
     }
 
+    if (map.castle) {
+      // Las nuevas gallinas aparecen en los cuadrantes del patio: fuera del foso, de los muros y de las torres
+      const reach = map.halfSize - 8;
+      const minR = map.castle.moatOuterHalf + 3;
+      sx = minR + 2;
+      sz = minR + 2;
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const cx = (rng() * 2 - 1) * reach;
+        const cz = (rng() * 2 - 1) * reach;
+        if (Math.max(Math.abs(cx), Math.abs(cz)) < minR || Math.abs(cx) < 3 || Math.abs(cz) < 3) continue;
+        if (map.corrals.some((c) => dist2D(cx, cz, c.centerX, c.centerZ) < 8.5)) continue;
+        if (players.some((p) => dist2D(cx, cz, p.position.x, p.position.z) < 7.5)) continue;
+        sx = cx;
+        sz = cz;
+        break;
+      }
+    }
+
     if (chickens.length >= maxTotal) {
       const oldestPennedIdx = chickens.findIndex((c) => c.corralId !== null);
       if (oldestPennedIdx >= 0) {
@@ -1847,7 +1877,10 @@ export function createSimulationWorld(
       const inLava = y < -0.2 && isLavaAt(map, x, z);
       const inHotZone = y < 0.4 && isInActiveHotZone(map, x, z, elapsedTime);
       if ((inLava || inHotZone) && cooldown <= 0) {
-        burnPlayer(player, inLava);
+        burnPlayer(
+          player,
+          inLava ? lavaEscapePoint(map, x, z) : { x, z }
+        );
         continue;
       }
 
@@ -1863,11 +1896,23 @@ export function createSimulationWorld(
     }
   }
 
-  function burnPlayer(player: PlayerState, inLava: boolean): void {
+  /** Foso encantado del castillo: el agua, y los puentes levadizos mientras están alzados. */
+  function stepCastleHazards(dt: number): void {
+    if (!map.castle) return;
+    for (const player of players) {
+      const cooldown = Math.max(0, (burnCooldown.get(player.id) ?? 0) - dt);
+      burnCooldown.set(player.id, cooldown);
+      const { x, y, z } = player.position;
+      // Un puente alzado deja al jugador a ras de suelo: cae igual que en el agua
+      if (y < 0.3 && cooldown <= 0 && isMoatAt(map, x, z, elapsedTime)) {
+        burnPlayer(player, moatEscapePoint(map, x, z));
+      }
+    }
+  }
+
+  /** Daño por un peligro de suelo: suelta las gallinas a salvo y devuelve al jugador al punto seguro. */
+  function burnPlayer(player: PlayerState, safe: { x: number; z: number }): void {
     // Las gallinas quedan a salvo en tierra firme, donde se pueden volver a atrapar
-    const safe = inLava
-      ? lavaEscapePoint(map, player.position.x, player.position.z)
-      : { x: player.position.x, z: player.position.z };
     const carried = chickens.filter((c) => c.carrierId === player.id);
     dropPlayerChickens(player, player.carriedChickens, 4.5);
     for (const c of carried) {
@@ -1928,6 +1973,7 @@ export function createSimulationWorld(
       stepPlayer(player, input, dt);
     }
     stepVolcanoHazards(dt);
+    stepCastleHazards(dt);
     stepItems(dt);
     stepModeSpecialRules(dt);
     stepRandomEvents(dt);
