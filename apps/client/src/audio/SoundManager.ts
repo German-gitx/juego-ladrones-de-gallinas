@@ -447,6 +447,8 @@ export class SoundManager {
         } else if (this.currentScenario === 'el-volcan') {
           if (this.musicStep % 48 === 9) this.playVolcanoRumble(now);
           else if (this.musicStep % 7 === 3) this.playLavaBubble(now);
+        } else if (this.currentScenario === 'castillo-encantado' && this.musicStep % 13 === 6) {
+          this.playMoatDrip(now);
         } else if (this.musicStep % 32 === 13) {
           this.playAmbientBird(now);
         }
@@ -491,6 +493,72 @@ export class SoundManager {
     g.connect(this.ambientGain);
     osc.start(now);
     osc.stop(now + 1.35);
+  }
+
+  /** Gota que cae en el agua del foso del castillo. */
+  private playMoatDrip(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    const base = 620 + (this.musicStep % 4) * 90;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.9, now + 0.06);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  /**
+   * Aviso de un puente levadizo del castillo: cadenas de metal que tintinean durante unos 1,4 s.
+   * `volume` (0–1) baja con la distancia al puente.
+   */
+  public playCastleChains(volume = 1): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const start = this.ctx.currentTime;
+    const clinks = 9;
+    for (let k = 0; k < clinks; k++) {
+      const t = start + k * 0.145 + Math.random() * 0.04;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const f = 2100 + Math.random() * 1500;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.62, t + 0.07);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime((0.05 + 0.04 * (k % 3 === 0 ? 1 : 0.4)) * volume, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    }
+    this.trackVoice(1.5);
+  }
+
+  /** Campanada grave que anuncia la niebla fantasmal del castillo. */
+  public playCastleBell(volume = 1): void {
+    if (!this.canSpawnSfx() || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const hum = 110;
+    for (const [ratio, level] of [[1, 0.2], [2, 0.09], [2.76, 0.1], [5.4, 0.035]] as const) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hum * ratio, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(level * volume, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.3);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 2.35);
+    }
+    this.trackVoice(2.4);
   }
 
   private playTrainRailClack(now: number, accent: boolean): void {

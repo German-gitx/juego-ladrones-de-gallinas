@@ -23,3 +23,12 @@ Cada escenario dispone de su propia composición (escala, tempo, timbre principa
 16. **Navidad en la Granja:** Villancico del Gallinero — Campanas navideñas.
 
 > **Estado:** Todas las pistas son composiciones procedurales originales (sin copyright de terceros, 0 MB de descarga inicial). Para producción comercial avanzada pueden sustituirse opcionalmente por stems `.ogg/.mp3` masterizados.
+
+## Ambiente y avisos propios (procedurales, 0 MB)
+- **El Volcán:** burbujeo de lava y retumbo grave en el bucle de ambiente.
+- **Castillo Encantado:**
+  - **Goteo del foso:** gota que cae al agua, en el bucle de ambiente (volumen de ambiente).
+  - **Cadenas:** tintineo metálico de ~1,4 s al empezar el aviso de cada puente levadizo (volumen de efectos). Baja con la distancia del jugador al puente.
+  - **Campanada grave:** suena una vez al empezar el aviso de la niebla fantasmal (volumen de efectos).
+  - La música actual («Vals del Torreón») se mantiene.
+

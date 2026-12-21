@@ -9,7 +9,7 @@
 | 03 | **Tren de Carga** | Ráfagas de viento laterales en saltos | Lineal alargada en vagones | Implementado y probado (tema + física + música) |
 | 04 | **Barco Pirata** | Corrientes marinas y viento costero | Cubierta alargada con alcázar y castillo de proa elevados | Implementado y probado (tema + física + música) |
 | 05 | **El Volcán** | Corrientes térmicas (+12% salto) + río de lava | Anillos concéntricos: isla, lago de lava con puentes y anillo exterior | Implementado y probado (tema + física + música) |
-| 06 | **Castillo Encantado** | Patio medieval de piedra y foso | Genérica (La Granja), pendiente de rediseño | Implementado y probado (tema + física + música) |
+| 06 | **Castillo Encantado** | Patio medieval de piedra y foso | Cuatro torres + patio: cuadrantes con muros y foso central con puentes levadizos | Rediseñado (spec 02): pendiente de prueba visual y online |
 | 07 | **Invasión Extraterrestre** | Baja gravedad espacial (68%) | Genérica (La Granja), pendiente de rediseño | Implementado y probado (tema + física + música) |
 | 08 | **Isla Tropical** | Arena dorada, agua turquesa y brisa marina | Genérica (La Granja), pendiente de rediseño | Implementado y probado (tema + física + música) |
 | 09 | **Los Tejados** | Viento urbano de altura + saltos ágiles | Genérica (La Granja), pendiente de rediseño | Implementado y probado (tema + física + música) |

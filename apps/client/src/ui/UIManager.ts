@@ -8,6 +8,7 @@ import type {
   SimulationMetrics,
 } from '@chicken-heist/shared';
 import { CHARACTER_CONFIGS, getGameModeDefinition, type FarmMapConfig } from '@chicken-heist/game-config';
+import { drawbridgePhase } from '@chicken-heist/simulation';
 import type { EffectiveQualityTier } from '../render/QualityManager.js';
 import { getCharacterPortraitUrl } from './CharacterPortraits.js';
 
@@ -258,7 +259,8 @@ export class UIManager {
     chickens: readonly ChickenState[],
     localPlayerId?: string | null,
     isSpectator = false,
-    tournamentRound?: { current: number; total: number; isFinal: boolean }
+    tournamentRound?: { current: number; total: number; isFinal: boolean },
+    elapsedSec = 0
   ): void {
     const primary =
       (localPlayerId ? players.find((p) => p.id === localPlayerId) : undefined) ?? players[0]!;
@@ -361,7 +363,7 @@ export class UIManager {
     const showMinimap = players.length > 4 && !this.touchVisible;
     this.minimapCanvas.classList.toggle('hidden', !showMinimap);
     if (showMinimap) {
-      this.drawMinimap(map, players, chickens);
+      this.drawMinimap(map, players, chickens, elapsedSec);
     }
 
     if (match.phase === 'finished' && !this.resultsShown) {
@@ -372,7 +374,8 @@ export class UIManager {
   private drawMinimap(
     map: FarmMapConfig,
     players: readonly PlayerState[],
-    chickens: readonly ChickenState[]
+    chickens: readonly ChickenState[],
+    elapsedSec = 0
   ): void {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
@@ -403,6 +406,39 @@ export class UIManager {
       ctx.fillRect(0, toY(-bz - 2), w, ((bz * 2 + 4) / (map.halfSize * 2)) * h);
       ctx.fillStyle = '#8f6239';
       ctx.fillRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+    } else if (map.castle) {
+      // Castillo: patio de piedra, foso cuadrado, salón central y cuatro puentes levadizos
+      const c = map.castle;
+      const scale = w / (map.halfSize * 2);
+      const square = (half: number, color: string): void => {
+        ctx.fillStyle = color;
+        ctx.fillRect(toX(-half), toY(-half), half * 2 * scale, half * 2 * scale);
+      };
+      square(map.halfSize, '#6f7787');
+      square(c.moatOuterHalf, '#3b4a8c');
+      square(c.moatInnerHalf, '#9aa3b8');
+      // Muros interiores
+      ctx.strokeStyle = '#3d4254';
+      ctx.lineWidth = 2;
+      for (const b of map.boxColliders) {
+        if (!b.id.startsWith('col-castle-wall-')) continue;
+        ctx.strokeRect(toX(b.x - b.halfX), toY(b.z - b.halfZ), b.halfX * 2 * scale, b.halfZ * 2 * scale);
+      }
+      // Puentes: marrón en reposo, parpadeo rojo en aviso y ausente mientras están alzados
+      const blink = Math.floor(elapsedSec * 6) % 2 === 0;
+      const len = c.moatOuterHalf - c.moatInnerHalf;
+      c.bridgeAxes.forEach((axis, i) => {
+        const phase = drawbridgePhase(i, elapsedSec);
+        if (phase === 'active') return;
+        ctx.fillStyle = phase === 'warn' && blink ? '#ff3b2a' : '#8b5a2b';
+        const sign = axis.endsWith('+') ? 1 : -1;
+        const mid = sign * (c.moatInnerHalf + len / 2);
+        const horizontal = axis[0] === 'x';
+        const bw = len * scale;
+        const bh = c.bridgeHalfWidth * 2 * scale;
+        if (horizontal) ctx.fillRect(toX(mid) - bw / 2, toY(0) - bh / 2, bw, bh);
+        else ctx.fillRect(toX(0) - bh / 2, toY(mid) - bw / 2, bh, bw);
+      });
     } else if (map.volcano) {
       // Cráter: meseta circular, lago de lava, puentes e isla central
       const v = map.volcano;
