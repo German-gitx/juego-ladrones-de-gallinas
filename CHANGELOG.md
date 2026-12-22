@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## [1.0.0] - 2026-12-22
+### Rediseño Artístico y Funcional de Todos los Escenarios — Etapas 4 y 5 (16 de 16 Completos)
+- **Escenario 11 — Viejo Oeste (`WildWestBuilder.ts`):** Pueblo fronterizo con calle principal polvorienta, pozo central, carretas saltables, cactus saguaro, bolas de maleza rodantes, Saloon y **establos del oeste** como corrales.
+- **Escenario 12 — Reino de los Dulces (`CandyKingdomBuilder.ts`):** Mundo de repostería con suelo de glaseado y chispas, **pastel central gigante con rampas de galleta**, **4 gelatinas rebotadoras**, charcos de chocolate pegajoso, piruletas gigantes y **casas de galleta de jengibre** como corrales.
+- **Escenario 13 — Valle Jurásico (`JurassicValleyBuilder.ts`):** Valle prehistórico selvático con **esqueleto gigante de dinosaurio**, **3 géiseres termales impulsores**, huevos gigantes, helechos, dinosaurio animado en el borde norte y **refugios de piedra prehistórica** como corrales.
+- **Escenario 14 — Desierto Egipcio (`EgyptianDesertBuilder.ts`):** Zona arqueológica con **pirámide escalonada central con 4 escalinatas**, oasis lateral, obeliscos con punta dorada, **pasadizos ocultos (portales dorados)**, grandes pirámides en el horizonte y **pequeños templos egipcios con columnas** como corrales.
+- **Escenario 15 — Granja Embrujada (`HauntedFarmBuilder.ts`):** Aldea nocturna de terror cómico con **árbol encantado gigante central**, camino de piedra, calabazas iluminadas, lápidas, fantasmas flotantes animados, **portales espectrales** y **mansiones góticas embrujadas** como corrales.
+- **Escenario 16 — Navidad en la Granja (`ChristmasFarmBuilder.ts`):** Aldea navideña nevada con **gigantesco árbol de Navidad iluminado** con estrella giratoria, pista de hielo circular, regalos gigantes saltables, **trineo de Santa sobrevolando el cielo** y **casitas navideñas nevadas** como corrales.
+- **Cierre integral:** `SceneRegistry.ts` enruta los **16 escenarios** (conservando **La Granja** intacta como referencia), minimapa 2D y audio ambiental adaptados para los 16, **66/66 pruebas unitarias pasadas**, `npm run build` con 0 errores y verificación visual real en navegador de cada escenario nuevo.
+
+## [0.9.0] - 2026-12-22
+### Rediseño Artístico y Funcional de Escenarios — Cierre Etapa 2 y Etapa 3 Completa
+- **Escenario 07 — Invasión Extraterrestre (`AlienInvasionBuilder.ts`):** Base espacial circular futurista con circuitos neón, nave nodriza OVNI flotante con rayo tractor central impulsor, **4 portales cuánticos funcionales** con cooldown anti-bucle, torres de plasma, ovnis patrulla, planetas anillados y **cápsulas espaciales** como corrales.
+- **Escenario 08 — Isla Tropical (`TropicalIslandBuilder.ts`):** Isla circular paradisíaca rodeada de océano turquesa animado, playa de arena dorada, vegetación selvática, laguna turquesa lateral, quiosco tiki central, palmeras con cocos, sombrillas playeras, muelle de madera y **cabañas de palma** como corrales.
+- **Escenario 09 — Los Tejados (`RooftopsBuilder.ts`):** Azotea urbana de concreto con parapeto de ladrillo sobre una ciudad de rascacielos (altura controlada en primer plano para cero oclusión de cámara), azotea central elevada con rampas metálicas, **4 ventiladores industriales giratorios impulsores**, tanques de agua clásicos y **casetas de azotea** como corrales.
+- **Escenario 10 — Parque de Diversiones (`AmusementParkBuilder.ts`):** Plaza de feria circular con **carrusel giratorio central funcional** (arrastre tangencial suave + caballitos animados), **4 trampolines elásticos**, Rueda de la Fortuna giratoria, Carpa de Circo y **casetas de feria con globos** como corrales.
+- **Minimapa 2D, audio ambiental y pruebas (`UIManager.ts`, `SoundManager.ts`, `SimulationWorld.test.ts`):** Minimapa adaptado a los 10 escenarios rediseñados, efectos ambientales propios, **65/65 pruebas unitarias pasadas** y verificación visual real en navegador con 0 errores.
+
 ## [Sin publicar] - Rama `spec-02-escenario-castillo-encantado`
 ### Escenario 06 — El Castillo Encantado rediseñado (SPEC 02)
 - **Arena propia** (`buildCastleMap`, `castle.ts`, `CastleBuilder.ts`): patio cuadrado de 36 a 60 unidades de semilado según participantes, cuatro cuadrantes con muros y puertas, plaza de piedra pulida y un foso encantado que rodea el salón del trono con la gallina dorada.

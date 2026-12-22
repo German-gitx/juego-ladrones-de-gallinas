@@ -315,6 +315,7 @@ export function createSimulationWorld(
   const foxes: FoxState[] = [];
   const inputs = new Map<string, PlayerInput>();
   const prevJumpPressed = new Map<string, boolean>();
+  const portalCooldowns = new Map<string, number>();
   const botAI = new BotAIController();
 
   const match: MatchState = {
@@ -1657,6 +1658,17 @@ export function createSimulationWorld(
         const waveSway = Math.sin(tick * SIMULATION_CONFIG.fixedDt * 1.15) * 1.15;
         player.velocity.z += waveSway * dt;
       }
+
+      // En Parque de Diversiones, el carrusel giratorio central arrastra suavemente en tangente
+      if (map.carousel && player.grounded) {
+        const cDist = Math.hypot(player.position.x, player.position.z);
+        if (cDist > 1.8 && cDist <= map.carousel.radius) {
+          const tangX = -player.position.z * map.carousel.angularSpeed;
+          const tangZ = player.position.x * map.carousel.angularSpeed;
+          player.position.x += tangX * dt;
+          player.position.z += tangZ * dt;
+        }
+      }
     } else if (player.stunTimer > 0) {
       player.velocity.x *= Math.max(0, 1 - 3.5 * dt);
       player.velocity.z *= Math.max(0, 1 - 3.5 * dt);
@@ -1693,6 +1705,34 @@ export function createSimulationWorld(
     player.position.x += player.velocity.x * dt;
     player.position.y += player.velocity.y * dt;
     player.position.z += player.velocity.z * dt;
+
+    // Plataformas impulsoras (rayo tractor alienígena, ventiladores de azotea, trampolines de feria)
+    if (map.jumpPads && map.jumpPads.length > 0 && player.position.y < 1.2) {
+      for (const pad of map.jumpPads) {
+        if (dist2D(player.position.x, player.position.z, pad.x, pad.z) <= pad.radius) {
+          if (player.velocity.y < pad.launchVelocityY * 0.6) {
+            player.velocity.y = pad.launchVelocityY;
+            player.grounded = false;
+            player.coyoteTimer = 0;
+          }
+          break;
+        }
+      }
+    }
+
+    // Portales cuánticos (Invasión Extraterrestre) con cooldown para evitar bucles
+    const pCd = Math.max(0, (portalCooldowns.get(player.id) ?? 0) - dt);
+    portalCooldowns.set(player.id, pCd);
+    if (map.portals && map.portals.length > 0 && pCd <= 0) {
+      for (const portal of map.portals) {
+        if (dist2D(player.position.x, player.position.z, portal.x, portal.z) <= portal.radius) {
+          player.position.x = portal.targetX;
+          player.position.z = portal.targetZ;
+          portalCooldowns.set(player.id, 2.2);
+          break;
+        }
+      }
+    }
 
     const wasGrounded = player.grounded;
     const col = resolveBodyCollisions(map, player.position, player.velocity, cfg.radius, cfg.height);

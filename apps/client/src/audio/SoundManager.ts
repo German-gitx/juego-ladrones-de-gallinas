@@ -449,6 +449,19 @@ export class SoundManager {
           else if (this.musicStep % 7 === 3) this.playLavaBubble(now);
         } else if (this.currentScenario === 'castillo-encantado' && this.musicStep % 13 === 6) {
           this.playMoatDrip(now);
+        } else if (this.currentScenario === 'isla-tropical' && this.musicStep % 28 === 5) {
+          this.playOceanWaveSwell(now);
+        } else if (this.currentScenario === 'invasion-extraterrestre' && this.musicStep % 20 === 3) {
+          this.playSciFiPing(now);
+        } else if (
+          (this.currentScenario === 'parque-diversiones' || this.currentScenario === 'navidad-granja' || this.currentScenario === 'reino-dulces') &&
+          this.musicStep % 24 === 11
+        ) {
+          this.playWinterChime(now);
+        } else if (this.currentScenario === 'granja-embrujada' && this.musicStep % 24 === 9) {
+          this.playMoatDrip(now);
+        } else if (this.currentScenario === 'valle-jurasico' && this.musicStep % 40 === 15) {
+          this.playVolcanoRumble(now);
         } else if (this.musicStep % 32 === 13) {
           this.playAmbientBird(now);
         }
@@ -456,6 +469,23 @@ export class SoundManager {
 
       this.musicStep += 1;
     }, stepMs);
+  }
+
+  private playSciFiPing(now: number): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.32);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.connect(g);
+    g.connect(this.ambientGain);
+    osc.start(now);
+    osc.stop(now + 0.36);
   }
 
   private playLavaBubble(now: number): void {

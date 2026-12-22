@@ -1,7 +1,7 @@
 # DEVELOPMENT_STATUS — ¡Ladrones de Gallinas! (`Chicken Heist!`)
 
-**Última actualización:** 2026-12-19  
-**Versión actual:** `0.8.0` — **Rediseño Artístico y Funcional de Escenarios — Etapa 1 (Arquitectura Modular + Granja Congelada, Barco Pirata y Tren de Carga)**
+**Última actualización:** 2026-12-22  
+**Versión actual:** `1.0.0` — **Rediseño Artístico y Funcional Integral Completado (16 de 16 Escenarios con Arquitectura Espacial, Corrales Temáticos, Mecánicas, Audio y Minimapa Propios)**
 
 ## 1. Estado real por Etapa
 | Etapa | Estado | Implementación verificada |
@@ -9,7 +9,8 @@
 | **Rediseño Escenarios — Etapa 1 (Granja Congelada, Barco Pirata, Tren de Carga)** | ✅ Completada y verificada visualmente | Arquitectura modular (`SceneRegistry.ts`, `hasRiver`, `hasBridge`, `boundsHalfX/Z`, `surfaceZones`, `ramps`, `corralStyle`), **La Granja** intacta como referencia; **Granja Congelada** (lago helado central con shader, iglús, cabaña con humo, nieve profunda), **Barco Pirata** (galeón sobre océano animado, escaleras a popa/proa, mástil, cañones, camarotes-corral, balanceo marino) y **Tren de Carga** (locomotora de vapor con humo, vagones interconectados, ruedas giratorias, paisaje en movimiento y túnel periódico); minimapa 2D y paisaje sonoro adaptados |
 | **Rediseño Escenarios — El Volcán** | 🟡 En revisión (rama `feat/escenario-volcan`) | `VolcanoBuilder.ts` + `volcano.ts`; falta que el usuario lo juegue y prueba online entre dos dispositivos |
 | **Rediseño Escenarios — El Castillo Encantado (SPEC 02)** | 🟡 En revisión (rama `spec-02-escenario-castillo-encantado`) | `CastleBuilder.ts` + `castle.ts`; foso, puentes levadizos y niebla fantasmal; falta verlo en pantalla, medir FPS (30 con 12 en `low`) y probar online |
-| **Rediseño Escenarios — Etapas 2–5 (Invasión, Isla, Tejados, Parque, Oeste, Dulces, Jurásico, Egipto, Embrujada, Navidad)** | ⏳ Pendiente | Conservan música, paleta y mecánicas físicas previas; pendientes sus constructores 3D espaciales exclusivos |
+| **Rediseño Escenarios — Invasión Extraterrestre + Etapa 3 (Isla Tropical, Los Tejados, Parque de Diversiones)** | ✅ Completada y verificada visualmente | **Invasión Extraterrestre** (base espacial circular, nave nodriza con rayo tractor, 4 portales cuánticos y cápsulas), **Isla Tropical** (océano turquesa, playa dorada, laguna lateral, quiosco tiki, palmeras y cabañas de palma), **Los Tejados** (azotea sobre rascacielos sin oclusión, 4 ventiladores impulsores, tanques de agua y casetas de azotea) y **Parque de Diversiones** (carrusel giratorio central, 4 trampolines, rueda de la fortuna, carpa de circo y casetas de feria) |
+| **Rediseño Escenarios — Etapas 4–5 (Viejo Oeste, Reino de los Dulces, Valle Jurásico, Desierto Egipcio, Granja Embrujada, Navidad en la Granja)** | ✅ Completada y verificada visualmente | **Viejo Oeste** (calle polvorienta, pozo central, carretas, cactus, tumbleweeds y establos), **Reino de los Dulces** (pastel central con rampas de galleta, 4 gelatinas rebotadoras, chocolate pegajoso y casas de jengibre), **Valle Jurásico** (esqueleto gigante, 3 géiseres, huevos, dino animado y refugios de piedra), **Desierto Egipcio** (pirámide escalonada con 4 escalinatas, oasis, obeliscos, pasadizos dorados y templos), **Granja Embrujada** (árbol encantado, fantasmas, calabazas, lápidas, portales y mansiones góticas) y **Navidad en la Granja** (árbol navideño gigante, pista de hielo, regalos, trineo aéreo y casitas nevadas) |
 | **Etapa 1 (Presentación, Menú Principal y Partida Rápida)** | ✅ Completada | Intro animada (~9 s, omitible con clic/toque/Espacio/Enter) usando sprites reales + Menú Principal sobre La Granja 3D viva + Partida Rápida en 1 clic |
 | **Etapa 2 (Asistente Progresivo, Personajes, Escenarios, Reglas)** | ✅ Completada | `MenuFlow.ts`: asistente con opciones condicionales (equipos solo en Guerra de granjas, objetivo solo en Carrera, nieve solo en Granja Congelada), selector 1-clic de Pancho/Lola/Billy/Kuro, presets y guardado local `localStorage` |
 | **Etapa 3 (Hasta 12 Participantes + Escalado Dinámico + Minimapa)** | ✅ Completada | `createScaledFarmMap()` genera arenas escaladas (hasta `halfSize: 68`), 2–12 corrales dinámicos (incluyendo impares como 3, 5, 7, 9, 11), hasta 36 gallinas, HUD compacto Top-3 + jugador local y **Minimapa 2D en vivo** |
@@ -20,6 +21,7 @@
 | **Etapa 8 (Torneo, Cooperativo, Personajes 5–12 y Escenarios)** | 🟡 En progreso | **Personajes 5–12**, **11 objetos**, **8 eventos aleatorios**, **Defiende tu granja (coop con zorros)** y **Gran Torneo** completados; pendientes Campaña individual y escenarios 3–12 |
 
 ## 2. Pruebas automatizadas (`npm test`)
-- **32/32 pruebas unitarias pasadas**:
-  - `packages/simulation/src/SimulationWorld.test.ts` (24 pruebas): simulaciones completas de 2 a **12 participantes**, todas las modalidades (incluida *Defiende tu granja*), **11 objetos cómicos**, **eventos aleatorios**, **los 24 personajes y sus habilidades**, **los 16 escenarios** y la **arquitectura espacial propia de Granja Congelada, Barco Pirata y Tren de Carga**.
-  - `apps/server/src/RoomManager.test.ts` (8 pruebas): salas privadas con PIN, hasta 12 jugadores + espectadores, `HOST_PASSWORD` HMAC, selección de personaje para anfitrión/invitados, exclusividad y conservación en partida.
+- **66/66 pruebas unitarias pasadas** en 5 archivos:
+  - `packages/simulation/src/SimulationWorld.test.ts` (26 pruebas): simulaciones completas de 2 a **12 participantes**, todas las modalidades, **24 personajes**, **los 16 escenarios con arquitectura espacial propia**, portales, plataformas impulsoras y carrusel.
+  - `packages/simulation/src/volcano.test.ts` (6 pruebas) y `packages/simulation/src/castle.test.ts` (22 pruebas): navegación de bots/gallinas, géiseres, lava, foso y puentes levadizos.
+  - `apps/server/src/RoomManager.test.ts` (9 pruebas) y `apps/server/src/index.test.ts` (3 pruebas): salas privadas, `HOST_PASSWORD` HMAC, selección de personaje online y entradas mal formadas.

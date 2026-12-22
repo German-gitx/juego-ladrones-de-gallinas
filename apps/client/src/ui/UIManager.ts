@@ -406,6 +406,127 @@ export class UIManager {
       ctx.fillRect(0, toY(-bz - 2), w, ((bz * 2 + 4) / (map.halfSize * 2)) * h);
       ctx.fillStyle = '#8f6239';
       ctx.fillRect(toX(-bx), toY(-bz), (bx * 2 / (map.halfSize * 2)) * w, (bz * 2 / (map.halfSize * 2)) * h);
+    } else if (map.scenarioId === 'invasion-extraterrestre') {
+      ctx.fillStyle = '#0e1326';
+      ctx.fillRect(0, 0, w, h);
+      const r = ((map.boundsRadius ?? map.halfSize - 1) / (map.halfSize * 2)) * w;
+      ctx.fillStyle = '#253152';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#00f5d4';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Portales cuánticos en el minimapa
+      for (const p of map.portals ?? []) {
+        ctx.fillStyle = `#${p.colorHex.toString(16).padStart(6, '0')}`;
+        ctx.beginPath();
+        ctx.arc(toX(p.x), toY(p.z), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (map.scenarioId === 'isla-tropical') {
+      ctx.fillStyle = '#0c8bb0';
+      ctx.fillRect(0, 0, w, h);
+      const r = ((map.boundsRadius ?? map.halfSize - 1) / (map.halfSize * 2)) * w;
+      ctx.fillStyle = '#f5d98e';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5bbf4c';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      // Laguna turquesa lateral
+      for (const zObj of map.surfaceZones ?? []) {
+        if (zObj.kind !== 'wetDeck') continue;
+        ctx.fillStyle = '#18c4d8';
+        ctx.beginPath();
+        ctx.ellipse(toX(zObj.x), toY(zObj.z), (zObj.rx / (map.halfSize * 2)) * w, (zObj.rz / (map.halfSize * 2)) * h, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (map.scenarioId === 'los-tejados') {
+      ctx.fillStyle = '#7e8796';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#b8523c';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+      ctx.fillStyle = '#9aa3b2';
+      ctx.fillRect(toX(-6), toY(-5), (12 / (map.halfSize * 2)) * w, (10 / (map.halfSize * 2)) * h);
+      for (const pad of map.jumpPads ?? []) {
+        ctx.fillStyle = '#90e0ef';
+        ctx.beginPath();
+        ctx.arc(toX(pad.x), toY(pad.z), 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (map.scenarioId === 'parque-diversiones') {
+      ctx.fillStyle = '#62bd52';
+      ctx.fillRect(0, 0, w, h);
+      const r = ((map.boundsRadius ?? map.halfSize - 1) / (map.halfSize * 2)) * w;
+      ctx.fillStyle = '#ffe5b0';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, ((map.carousel?.radius ?? 9.5) / (map.halfSize * 2)) * w, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (map.scenarioId === 'viejo-oeste') {
+      ctx.fillStyle = '#d9a466';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#bd8246';
+      ctx.fillRect(0, toY(-7), w, (14 / (map.halfSize * 2)) * h);
+      ctx.fillStyle = '#2b8cbe';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (map.scenarioId === 'reino-dulces') {
+      ctx.fillStyle = '#ffb3d9';
+      ctx.fillRect(0, 0, w, h);
+      const r = ((map.boundsRadius ?? map.halfSize - 1) / (map.halfSize * 2)) * w;
+      ctx.fillStyle = '#ffd6eb';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff5fa';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, (6.4 / (map.halfSize * 2)) * w, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (map.scenarioId === 'valle-jurasico') {
+      ctx.fillStyle = '#4c8c3a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#f4ecd8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(toX(-6), toY(0));
+      ctx.lineTo(toX(6), toY(0));
+      ctx.stroke();
+    } else if (map.scenarioId === 'desierto-egipcio') {
+      ctx.fillStyle = '#edd08a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#d9af62';
+      ctx.fillRect(toX(-6), toY(-6), (12 / (map.halfSize * 2)) * w, (12 / (map.halfSize * 2)) * h);
+      ctx.fillStyle = '#18b7c9';
+      ctx.beginPath();
+      ctx.arc(toX(14.5), toY(-13.5), 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (map.scenarioId === 'granja-embrujada') {
+      ctx.fillStyle = '#3b3554';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ff7b1c';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (map.scenarioId === 'navidad-granja') {
+      ctx.fillStyle = '#e8f5ff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#8be0ff';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, (12.5 / (map.halfSize * 2)) * w, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#166b3c';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, 5, 0, Math.PI * 2);
+      ctx.fill();
     } else if (map.castle) {
       // Castillo: patio de piedra, foso cuadrado, salón central y cuatro puentes levadizos
       const c = map.castle;

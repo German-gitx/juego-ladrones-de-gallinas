@@ -657,4 +657,100 @@ describe('SimulationWorld (headless 60Hz)', () => {
       expect(snap.chickens.every((c) => Number.isFinite(c.position.x) && Number.isFinite(c.position.z))).toBe(true);
     }
   });
+
+  it('valida los escenarios rediseñados de Etapas 2 y 3 (Invasión Extraterrestre, Isla Tropical, Los Tejados, Parque de Diversiones)', () => {
+    const alien = createScaledFarmMap(6, 'free-for-all', 'invasion-extraterrestre');
+    expect(alien.hasRiver).toBe(false);
+    expect(alien.corralStyle).toBe('space-pod');
+    expect(alien.portals?.length).toBe(4);
+    expect(alien.jumpPads?.length).toBeGreaterThanOrEqual(1);
+
+    const island = createScaledFarmMap(8, 'free-for-all', 'isla-tropical');
+    expect(island.hasRiver).toBe(false);
+    expect(island.corralStyle).toBe('palm-hut');
+    expect(island.boundsRadius).toBeGreaterThan(30);
+
+    const roofs = createScaledFarmMap(4, 'free-for-all', 'los-tejados');
+    expect(roofs.hasRiver).toBe(false);
+    expect(roofs.corralStyle).toBe('rooftop-shed');
+    expect(roofs.jumpPads?.length).toBe(4);
+    expect(roofs.ramps?.length).toBe(2);
+
+    const park = createScaledFarmMap(12, 'free-for-all', 'parque-diversiones');
+    expect(park.hasRiver).toBe(false);
+    expect(park.corralStyle).toBe('fair-booth');
+    expect(park.carousel?.radius).toBeGreaterThan(5);
+    expect(park.corrals).toHaveLength(12);
+
+    // Verificar mecánica real de teletransporte en portal cuántico de Invasión Extraterrestre
+    const alienWorld = createSimulationWorld(alien, {
+      enableBots: false,
+      participantCount: 2,
+      countdownSec: 0,
+      scenarioId: 'invasion-extraterrestre',
+      eventProfile: 'off',
+    });
+    const p1 = alienWorld.getPrimaryPlayer();
+    const portalN = alien.portals![0]!;
+    p1.position.x = portalN.x;
+    p1.position.z = portalN.z;
+    alienWorld.stepFixed();
+    expect(Math.hypot(p1.position.x - portalN.targetX, p1.position.z - portalN.targetZ)).toBeLessThan(1.5);
+
+    // Simular bots y gallinas en los 4 escenarios sin NaN
+    for (const m of [alien, island, roofs, park]) {
+      const world = createSimulationWorld(m, {
+        seed: 8888,
+        enableBots: true,
+        allBots: true,
+        participantCount: m.corrals.length,
+        countdownSec: 0,
+        matchDurationSec: 20,
+        scenarioId: m.scenarioId,
+        eventProfile: 'off',
+      });
+      for (let i = 0; i < 60 * 3; i++) {
+        world.stepFixed();
+      }
+      const snap = world.getSnapshot();
+      expect(snap.players.every((p) => Number.isFinite(p.position.x) && Number.isFinite(p.position.z))).toBe(true);
+      expect(snap.chickens.every((c) => Number.isFinite(c.position.x) && Number.isFinite(c.position.z))).toBe(true);
+    }
+  });
+
+  it('valida los 6 escenarios de Etapas 4 y 5 (16 de 16 con arquitectura propia y sin río de La Granja)', () => {
+    const specs: readonly [ScenarioId, string][] = [
+      ['viejo-oeste', 'western-stable'],
+      ['reino-dulces', 'gingerbread-house'],
+      ['valle-jurasico', 'dino-shelter'],
+      ['desierto-egipcio', 'egyptian-temple'],
+      ['granja-embrujada', 'haunted-manor'],
+      ['navidad-granja', 'christmas-cottage'],
+    ];
+
+    for (const [sid, expectedCorralStyle] of specs) {
+      const m = createScaledFarmMap(8, 'free-for-all', sid);
+      expect(m.hasRiver).toBe(false);
+      expect(m.hasBridge).toBe(false);
+      expect(m.corralStyle).toBe(expectedCorralStyle);
+      expect(m.corrals).toHaveLength(8);
+
+      const world = createSimulationWorld(m, {
+        seed: 9991,
+        enableBots: true,
+        allBots: true,
+        participantCount: 8,
+        countdownSec: 0,
+        matchDurationSec: 20,
+        scenarioId: sid,
+        eventProfile: 'off',
+      });
+      for (let i = 0; i < 60 * 2; i++) {
+        world.stepFixed();
+      }
+      const snap = world.getSnapshot();
+      expect(snap.players.every((p) => Number.isFinite(p.position.x) && Number.isFinite(p.position.z))).toBe(true);
+      expect(snap.chickens.every((c) => Number.isFinite(c.position.x) && Number.isFinite(c.position.z))).toBe(true);
+    }
+  });
 });

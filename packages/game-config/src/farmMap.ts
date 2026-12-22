@@ -38,7 +38,47 @@ export interface WindmillConfig {
   readonly bladeAngularSpeed: number;
 }
 
-export type CorralStyle = 'farm-coop' | 'igloo' | 'ship-cabin' | 'railcar' | 'lava-hut' | 'castle-tower';
+export type CorralStyle =
+  | 'farm-coop'
+  | 'igloo'
+  | 'ship-cabin'
+  | 'railcar'
+  | 'lava-hut'
+  | 'castle-tower'
+  | 'space-pod'
+  | 'palm-hut'
+  | 'rooftop-shed'
+  | 'fair-booth'
+  | 'western-stable'
+  | 'gingerbread-house'
+  | 'dino-shelter'
+  | 'egyptian-temple'
+  | 'haunted-manor'
+  | 'christmas-cottage';
+
+export interface PortalConfig {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly targetX: number;
+  readonly targetZ: number;
+  readonly radius: number;
+  readonly colorHex: number;
+}
+
+export interface JumpPadConfig {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly launchVelocityY: number;
+  readonly kind: 'tractor-beam' | 'roof-fan' | 'trampoline';
+}
+
+export interface CarouselConfig {
+  readonly radius: number;
+  readonly angularSpeed: number;
+}
 
 export interface VolcanoConfig {
   /** Radio de la isla central. */
@@ -114,6 +154,9 @@ export interface FarmMapConfig {
   readonly volcano?: VolcanoConfig;
   readonly castle?: CastleConfig;
   readonly geysers?: readonly GeyserConfig[];
+  readonly portals?: readonly PortalConfig[];
+  readonly jumpPads?: readonly JumpPadConfig[];
+  readonly carousel?: CarouselConfig;
   readonly hasRiver?: boolean;
   readonly hasBridge?: boolean;
   readonly corralStyle?: CorralStyle;
@@ -1672,6 +1715,1123 @@ function buildCastleMap(
 }
 
 /**
+ * Escenario 07 — INVASIÓN EXTRATERRESTRE:
+ * Base espacial circular futurista con nave nodriza sobre el centro (rayo tractor),
+ * cápsulas espaciales como corrales, 4 portales cuánticos y pasarelas tecnológicas.
+ */
+function buildAlienInvasionMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('invasion-extraterrestre');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 71 + 707);
+
+  // Cápsulas espaciales dispuestas en anillo exterior circular
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.68;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Cápsula ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 4.9,
+      halfZ: 4.9,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Portales cuánticos emparejados en ejes cardinales (N <-> S, E <-> O)
+  const pDist = halfSize * 0.44;
+  const portals: PortalConfig[] = [
+    { id: 'portal-n', x: 0, z: -pDist, targetX: 0, targetZ: pDist - 3.2, radius: 2.3, colorHex: 0x00f5d4 },
+    { id: 'portal-s', x: 0, z: pDist, targetX: 0, targetZ: -pDist + 3.2, radius: 2.3, colorHex: 0x00f5d4 },
+    { id: 'portal-e', x: pDist, z: 0, targetX: -pDist + 3.2, targetZ: 0, radius: 2.3, colorHex: 0xc77dff },
+    { id: 'portal-w', x: -pDist, z: 0, targetX: pDist - 3.2, targetZ: 0, radius: 2.3, colorHex: 0xc77dff },
+  ];
+
+  // Rayo de abducción central que eleva suavemente en gravedad lunar
+  const jumpPads: JumpPadConfig[] = [
+    { id: 'tractor-beam-center', x: 0, z: 0, radius: 4.4, launchVelocityY: 16.5, kind: 'tractor-beam' },
+  ];
+
+  // Bandas aceleradoras de neón en cruz
+  const surfaceZones: SurfaceZoneConfig[] = [
+    { id: 'neon-boost-e', kind: 'boost', shape: 'rect', x: 11, z: 0, rx: 4.5, rz: 2.4, speedMult: 1.32, frictionMult: 0.9 },
+    { id: 'neon-boost-w', kind: 'boost', shape: 'rect', x: -11, z: 0, rx: 4.5, rz: 2.4, speedMult: 1.32, frictionMult: 0.9 },
+  ];
+
+  // Torres de energía y plataformas flotantes accesibles
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-energy-pylon-1', label: 'Torre Energía NE', x: 12, y: 2.5, z: -12, radius: 1.5, halfY: 2.5, walkableTop: false },
+    { id: 'col-energy-pylon-2', label: 'Torre Energía NO', x: -12, y: 2.5, z: -12, radius: 1.5, halfY: 2.5, walkableTop: false },
+    { id: 'col-energy-pylon-3', label: 'Torre Energía SE', x: 12, y: 2.5, z: 12, radius: 1.5, halfY: 2.5, walkableTop: false },
+    { id: 'col-energy-pylon-4', label: 'Torre Energía SO', x: -12, y: 2.5, z: 12, radius: 1.5, halfY: 2.5, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 0 : 6.2 + rng() * (halfSize * 0.38);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : Math.cos(angle) * dist,
+      z: i === 0 ? 0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `invasion-extraterrestre-${count}p`,
+    scenarioId: 'invasion-extraterrestre',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'space-pod',
+    surfaceZones,
+    ramps: [],
+    portals,
+    jumpPads,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 08 — ISLA TROPICAL:
+ * Isla paradisíaca con laguna turquesa lateral al sureste, playa arenosa,
+ * pasarelas de madera sobre pilotes, quiosco central y cabañas de palma como corrales.
+ */
+function buildTropicalIslandMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('isla-tropical');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 79 + 808);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.64;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.18;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Cabaña ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Laguna turquesa lateral (NO río central) + banco de arena blanda
+  const surfaceZones: SurfaceZoneConfig[] = [
+    {
+      id: 'tropical-lagoon',
+      kind: 'wetDeck',
+      shape: 'ellipse',
+      x: halfSize * 0.22,
+      z: halfSize * 0.14,
+      rx: 10.5,
+      rz: 8.5,
+      speedMult: 0.78,
+      frictionMult: 0.85,
+    },
+    {
+      id: 'soft-sand-nw',
+      kind: 'deepSnow',
+      shape: 'ellipse',
+      x: -halfSize * 0.24,
+      z: -halfSize * 0.16,
+      rx: 9.0,
+      rz: 7.0,
+      speedMult: 0.84,
+      frictionMult: 1.0,
+    },
+  ];
+
+  // Colina volcánica-selvática al norte con cascada decorativa + duna de arena
+  const hills: PlatformHillConfig[] = [
+    { id: 'jungle-hill-n', x: -halfSize * 0.12, z: -halfSize * 0.44, radius: 10.5, height: 1.55 },
+    { id: 'sand-dune-sw', x: -halfSize * 0.36, z: halfSize * 0.36, radius: 8.5, height: 1.1 },
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-tiki-kiosk', label: 'Quiosco Tiki', x: -4.0, y: 2.2, z: 2.0, radius: 2.2, halfY: 2.2, walkableTop: false },
+    { id: 'col-palm-1', label: 'Palmera', x: -13.5, y: 3.0, z: -5.0, radius: 0.85, halfY: 3.0, walkableTop: false },
+    { id: 'col-palm-2', label: 'Palmera', x: 14.0, y: 3.0, z: -10.5, radius: 0.85, halfY: 3.0, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.3;
+    const dist = i === 0 ? 0 : 5.5 + rng() * (halfSize * 0.38);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 3.5 : Math.cos(angle) * dist,
+      z: i === 0 ? -2.0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `isla-tropical-${count}p`,
+    scenarioId: 'isla-tropical',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'palm-hut',
+    surfaceZones,
+    ramps: [],
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills,
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 09 — LOS TEJADOS:
+ * Azoteas urbanas multinivel conectadas por pasarelas metálicas y rampas,
+ * ventiladores gigantes que impulsan hacia arriba y casetas de azotea como corrales.
+ */
+function buildRooftopsMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('los-tejados');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 83 + 909);
+
+  // Casetas de azotea dispuestas en dos filas sobre los edificios norte y sur
+  const corrals: CorralConfig[] = [];
+  const northCount = Math.ceil(corralCount / 2);
+  const southCount = corralCount - northCount;
+  const spanX = (halfSize - 11) * 2;
+  const zBand = halfSize * 0.6;
+  const pushRoofRow = (rowTotal: number, isNorth: boolean, startIdx: number): void => {
+    for (let i = 0; i < rowTotal; i++) {
+      const idx = startIdx + i;
+      const pal = PALETTE_12[idx % PALETTE_12.length]!;
+      const t = rowTotal === 1 ? 0.5 : i / (rowTotal - 1);
+      const cx = -spanX * 0.5 + t * spanX;
+      const cz = isNorth ? -zBand : zBand;
+      corrals.push({
+        id: `corral-${idx + 1}`,
+        name: `Azotea ${pal.name}`,
+        colorHex: pal.hex,
+        colorCss: pal.css,
+        symbol: pal.symbol,
+        centerX: cx,
+        centerZ: cz,
+        halfX: 5.0,
+        halfZ: 4.5,
+        gateSide: isNorth ? 'south' : 'north',
+        spawnX: cx,
+        spawnZ: isNorth ? cz + 6.5 : cz - 6.5,
+        spawnYaw: isNorth ? 0 : Math.PI,
+      });
+    }
+  };
+  pushRoofRow(southCount, false, 0);
+  pushRoofRow(northCount, true, southCount);
+
+  // Torre de azotea central elevada con 2 rampas de acceso + 4 ventiladores impulsores
+  const ramps: RampConfig[] = [
+    { id: 'roof-ramp-w', x: -8.5, z: 0, halfX: 2.6, halfZ: 2.8, lowY: 0, highY: 1.7, axis: 'x+' },
+    { id: 'roof-ramp-e', x: 8.5, z: 0, halfX: 2.6, halfZ: 2.8, lowY: 0, highY: 1.7, axis: 'x-' },
+  ];
+
+  const jumpPads: JumpPadConfig[] = [
+    { id: 'roof-fan-nw', x: -14, z: -9, radius: 2.6, launchVelocityY: 16.0, kind: 'roof-fan' },
+    { id: 'roof-fan-ne', x: 14, z: -9, radius: 2.6, launchVelocityY: 16.0, kind: 'roof-fan' },
+    { id: 'roof-fan-sw', x: -14, z: 9, radius: 2.6, launchVelocityY: 16.0, kind: 'roof-fan' },
+    { id: 'roof-fan-se', x: 14, z: 9, radius: 2.6, launchVelocityY: 16.0, kind: 'roof-fan' },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    {
+      id: 'col-penthouse-deck',
+      label: 'Azotea Central Elevada',
+      x: 0,
+      y: 0.85,
+      z: 0,
+      halfX: 5.9,
+      halfY: 0.85,
+      halfZ: 4.8,
+      walkableTop: true,
+    },
+    {
+      id: 'col-ac-unit-w',
+      label: 'Aire Acondicionado O',
+      x: -21,
+      y: 0.7,
+      z: 0,
+      halfX: 2.2,
+      halfY: 0.7,
+      halfZ: 1.8,
+      walkableTop: true,
+    },
+    {
+      id: 'col-ac-unit-e',
+      label: 'Aire Acondicionado E',
+      x: 21,
+      y: 0.7,
+      z: 0,
+      halfX: 2.2,
+      halfY: 0.7,
+      halfZ: 1.8,
+      walkableTop: true,
+    },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-water-tank-nw', label: 'Tanque de Agua', x: -halfSize + 6.5, y: 3.5, z: -5, radius: 2.1, halfY: 3.5, walkableTop: false },
+    { id: 'col-water-tank-se', label: 'Tanque de Agua', x: halfSize - 6.5, y: 3.5, z: 5, radius: 2.1, halfY: 3.5, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : (rng() * 2 - 1) * (halfSize - 10),
+      z: i === 0 ? 0 : (rng() * 2 - 1) * (halfSize * 0.36),
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `los-tejados-${count}p`,
+    scenarioId: 'los-tejados',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX: halfSize,
+    boundsHalfZ: halfSize,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'rooftop-shed',
+    surfaceZones: [],
+    ramps,
+    jumpPads,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 10 — PARQUE DE DIVERSIONES:
+ * Plaza festiva circular alrededor de un carrusel giratorio central,
+ * trampolines elásticos, rueda de la fortuna, carpa de circo y casetas de feria como corrales.
+ */
+function buildAmusementParkMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('parque-diversiones');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 89 + 1010);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.66;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Caseta ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // 4 trampolines elásticos de feria alrededor del carrusel central
+  const jumpPads: JumpPadConfig[] = [
+    { id: 'fair-tramp-n', x: 0, z: -15.5, radius: 2.7, launchVelocityY: 16.5, kind: 'trampoline' },
+    { id: 'fair-tramp-s', x: 0, z: 15.5, radius: 2.7, launchVelocityY: 16.5, kind: 'trampoline' },
+    { id: 'fair-tramp-e', x: 15.5, z: 0, radius: 2.7, launchVelocityY: 16.5, kind: 'trampoline' },
+    { id: 'fair-tramp-w', x: -15.5, z: 0, radius: 2.7, launchVelocityY: 16.5, kind: 'trampoline' },
+  ];
+
+  // Carrusel central giratorio (empuja suavemente en rotación) + pilar central
+  const carousel: CarouselConfig = {
+    radius: 9.5,
+    angularSpeed: 0.42,
+  };
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-carousel-hub', label: 'Eje del Carrusel', x: 0, y: 3.5, z: 0, radius: 1.85, halfY: 3.5, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 5.2 : 7.5 + rng() * (halfSize * 0.36);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: Math.cos(angle) * dist,
+      z: Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `parque-diversiones-${count}p`,
+    scenarioId: 'parque-diversiones',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'fair-booth',
+    surfaceZones: [],
+    ramps: [],
+    jumpPads,
+    carousel,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 11 — VIEJO OESTE:
+ * Pueblo fronterizo alrededor de una calle principal y plaza polvorienta con pozo central,
+ * cantina al norte, oficina del sheriff, torre de agua y establos como corrales.
+ */
+function buildWildWestMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('viejo-oeste');
+  const boundsHalfX = count <= 4 ? 42 : count <= 6 ? 48 : count <= 8 ? 55 : 62;
+  const boundsHalfZ = count <= 4 ? 32 : count <= 6 ? 38 : count <= 8 ? 44 : 50;
+  const halfSize = Math.max(boundsHalfX, boundsHalfZ);
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 97 + 1111);
+
+  const corrals: CorralConfig[] = [];
+  const northCount = Math.ceil(corralCount / 2);
+  const southCount = corralCount - northCount;
+  const spanX = (boundsHalfX - 11) * 2;
+  const zBand = boundsHalfZ - 7.5;
+  const pushStreetRow = (rowTotal: number, isNorth: boolean, startIdx: number): void => {
+    for (let i = 0; i < rowTotal; i++) {
+      const idx = startIdx + i;
+      const pal = PALETTE_12[idx % PALETTE_12.length]!;
+      const t = rowTotal === 1 ? 0.5 : i / (rowTotal - 1);
+      const cx = -spanX * 0.5 + t * spanX;
+      const cz = isNorth ? -zBand : zBand;
+      corrals.push({
+        id: `corral-${idx + 1}`,
+        name: `Establo ${pal.name}`,
+        colorHex: pal.hex,
+        colorCss: pal.css,
+        symbol: pal.symbol,
+        centerX: cx,
+        centerZ: cz,
+        halfX: 5.0,
+        halfZ: 4.4,
+        gateSide: isNorth ? 'south' : 'north',
+        spawnX: cx,
+        spawnZ: isNorth ? cz + 6.4 : cz - 6.4,
+        spawnYaw: isNorth ? 0 : Math.PI,
+      });
+    }
+  };
+  pushStreetRow(southCount, false, 0);
+  pushStreetRow(northCount, true, southCount);
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-town-well', label: 'Pozo Central', x: 0, y: 1.5, z: 0, radius: 2.1, halfY: 1.5, walkableTop: false },
+    { id: 'col-cactus-1', label: 'Cactus', x: -15, y: 1.8, z: -4, radius: 0.9, halfY: 1.8, walkableTop: false },
+    { id: 'col-cactus-2', label: 'Cactus', x: 15, y: 1.8, z: 4, radius: 0.9, halfY: 1.8, walkableTop: false },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    { id: 'col-west-wagon-w', label: 'Carreta Oeste', x: -11, y: 0.65, z: 6, halfX: 2.4, halfY: 0.65, halfZ: 1.4, walkableTop: true },
+    { id: 'col-west-wagon-e', label: 'Carreta Este', x: 11, y: 0.65, z: -6, halfX: 2.4, halfY: 0.65, halfZ: 1.4, walkableTop: true },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 4.0 : (rng() * 2 - 1) * (boundsHalfX - 10),
+      z: i === 0 ? 0 : (rng() * 2 - 1) * (boundsHalfZ - 14),
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `viejo-oeste-${count}p`,
+    scenarioId: 'viejo-oeste',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX,
+    boundsHalfZ,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'western-stable',
+    surfaceZones: [],
+    ramps: [],
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(boundsHalfZ + 14), widthX: 14, depthZ: 8, wallHeight: 6 },
+    windmill: { x: boundsHalfX + 12, z: -8, baseRadius: 2.5, towerHeight: 9, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 12 — REINO DE LOS DULCES:
+ * Arena circular con pastel gigante central escalonado (con rampas de galleta),
+ * 4 plataformas de gelatina rebotadora, charcos de chocolate pegajoso y casas de galleta como corrales.
+ */
+function buildCandyKingdomMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('reino-dulces');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 101 + 1212);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.66;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Galleta ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Rampas de galleta hacia el pastel central elevado
+  const ramps: RampConfig[] = [
+    { id: 'cookie-ramp-w', x: -8.6, z: 0, halfX: 2.4, halfZ: 2.4, lowY: 0, highY: 1.5, axis: 'x+' },
+    { id: 'cookie-ramp-e', x: 8.6, z: 0, halfX: 2.4, halfZ: 2.4, lowY: 0, highY: 1.5, axis: 'x-' },
+  ];
+
+  // 4 gelatinas rebotadoras alrededor del pastel
+  const jumpPads: JumpPadConfig[] = [
+    { id: 'jelly-n', x: 0, z: -13.5, radius: 2.6, launchVelocityY: 16.5, kind: 'trampoline' },
+    { id: 'jelly-s', x: 0, z: 13.5, radius: 2.6, launchVelocityY: 16.5, kind: 'trampoline' },
+    { id: 'jelly-ne', x: 14, z: -12, radius: 2.4, launchVelocityY: 16.0, kind: 'trampoline' },
+    { id: 'jelly-sw', x: -14, z: 12, radius: 2.4, launchVelocityY: 16.0, kind: 'trampoline' },
+  ];
+
+  // Zonas de chocolate pegajoso que ralentizan ligeramente
+  const surfaceZones: SurfaceZoneConfig[] = [
+    { id: 'choco-nw', kind: 'deepSnow', shape: 'ellipse', x: -13.5, z: -10.5, rx: 5.5, rz: 4.5, speedMult: 0.7, frictionMult: 1.2 },
+    { id: 'choco-se', kind: 'deepSnow', shape: 'ellipse', x: 13.5, z: 10.5, rx: 5.5, rz: 4.5, speedMult: 0.7, frictionMult: 1.2 },
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-center-cake', label: 'Pastel Central', x: 0, y: 0.75, z: 0, radius: 6.4, halfY: 0.75, walkableTop: true },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 0 : 7.5 + rng() * (halfSize * 0.36);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : Math.cos(angle) * dist,
+      z: i === 0 ? 0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `reino-dulces-${count}p`,
+    scenarioId: 'reino-dulces',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'gingerbread-house',
+    surfaceZones,
+    ramps,
+    jumpPads,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 13 — VALLE JURÁSICO:
+ * Valle prehistórico selvático alrededor de un esqueleto gigante de dinosaurio,
+ * géiseres termales impulsores, huevos de dinosaurio y refugios de piedra/madera como corrales.
+ */
+function buildJurassicValleyMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('valle-jurasico');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 103 + 1313);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.65;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.2;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Refugio ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  const jumpPads: JumpPadConfig[] = [
+    { id: 'dino-geyser-w', x: -13, z: 0, radius: 2.5, launchVelocityY: 16.5, kind: 'roof-fan' },
+    { id: 'dino-geyser-e', x: 13, z: 0, radius: 2.5, launchVelocityY: 16.5, kind: 'roof-fan' },
+    { id: 'dino-geyser-s', x: 0, z: 13.5, radius: 2.5, launchVelocityY: 16.5, kind: 'roof-fan' },
+  ];
+
+  const hills: PlatformHillConfig[] = [
+    { id: 'dino-ridge-nw', x: -16, z: -15, radius: 9.5, height: 1.45 },
+    { id: 'dino-ridge-se', x: 16, z: 15, radius: 9.5, height: 1.35 },
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-dino-egg-1', label: 'Huevo Gigante', x: -7.5, y: 1.4, z: -9.5, radius: 1.5, halfY: 1.4, walkableTop: false },
+    { id: 'col-dino-egg-2', label: 'Huevo Gigante', x: 8.5, y: 1.4, z: 9.0, radius: 1.5, halfY: 1.4, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 0 : 6.0 + rng() * (halfSize * 0.36);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : Math.cos(angle) * dist,
+      z: i === 0 ? 0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `valle-jurasico-${count}p`,
+    scenarioId: 'valle-jurasico',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'dino-shelter',
+    surfaceZones: [],
+    ramps: [],
+    jumpPads,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills,
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 14 — DESIERTO EGIPCIO:
+ * Zona arqueológica alrededor de una pirámide escalonada central con escalinatas,
+ * oasis lateral, obeliscos, pasadizos secretos (portales) y pequeños templos como corrales.
+ */
+function buildEgyptianDesertMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('desierto-egipcio');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 107 + 1414);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.66;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Templo ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Escalinatas de piedra para subir a la plataforma escalonada de la pirámide central
+  const ramps: RampConfig[] = [
+    { id: 'pyr-stair-n', x: 0, z: -8.2, halfX: 2.4, halfZ: 2.2, lowY: 0, highY: 1.6, axis: 'z+' },
+    { id: 'pyr-stair-s', x: 0, z: 8.2, halfX: 2.4, halfZ: 2.2, lowY: 0, highY: 1.6, axis: 'z-' },
+    { id: 'pyr-stair-w', x: -8.2, z: 0, halfX: 2.2, halfZ: 2.4, lowY: 0, highY: 1.6, axis: 'x+' },
+    { id: 'pyr-stair-e', x: 8.2, z: 0, halfX: 2.2, halfZ: 2.4, lowY: 0, highY: 1.6, axis: 'x-' },
+  ];
+
+  // Pasadizos secretos egipcios (portales) entre los obeliscos
+  const portals: PortalConfig[] = [
+    { id: 'tomb-passage-nw', x: -14.5, z: -14.5, targetX: 12.5, targetZ: 12.5, radius: 2.2, colorHex: 0xffc83d },
+    { id: 'tomb-passage-se', x: 14.5, z: 14.5, targetX: -12.5, targetZ: -12.5, radius: 2.2, colorHex: 0xffc83d },
+  ];
+
+  // Oasis lateral al noreste
+  const surfaceZones: SurfaceZoneConfig[] = [
+    { id: 'desert-oasis', kind: 'wetDeck', shape: 'ellipse', x: 14.5, z: -13.5, rx: 7.0, rz: 5.5, speedMult: 0.8, frictionMult: 0.9 },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    { id: 'col-pyramid-base', label: 'Base Pirámide', x: 0, y: 0.8, z: 0, halfX: 6.0, halfY: 0.8, halfZ: 6.0, walkableTop: true },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-obelisk-ne', label: 'Obelisco NE', x: 11, y: 3.5, z: -5, radius: 1.15, halfY: 3.5, walkableTop: false },
+    { id: 'col-obelisk-sw', label: 'Obelisco SO', x: -11, y: 3.5, z: 5, radius: 1.15, halfY: 3.5, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 0 : 8.5 + rng() * (halfSize * 0.34);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: i === 0 ? 0 : Math.cos(angle) * dist,
+      z: i === 0 ? 0 : Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `desierto-egipcio-${count}p`,
+    scenarioId: 'desierto-egipcio',
+    name: scenarioDef.name,
+    halfSize,
+    boundsHalfX: halfSize,
+    boundsHalfZ: halfSize,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'egyptian-temple',
+    surfaceZones,
+    ramps,
+    portals,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 15 — GRANJA EMBRUJADA:
+ * Aldea nocturna de terror cómico alrededor de un árbol encantado gigante central,
+ * cementerio, calabazas iluminadas, portales espectrales y mansiones embrujadas como corrales.
+ */
+function buildHauntedFarmMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('granja-embrujada');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 109 + 1515);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.65;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Mansión ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Portales fantasmales misteriosos
+  const portals: PortalConfig[] = [
+    { id: 'spooky-portal-w', x: -15, z: 0, targetX: 12.5, targetZ: 0, radius: 2.2, colorHex: 0xa855f7 },
+    { id: 'spooky-portal-e', x: 15, z: 0, targetX: -12.5, targetZ: 0, radius: 2.2, colorHex: 0xa855f7 },
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-spooky-tree', label: 'Árbol Encantado', x: 0, y: 3.5, z: 0, radius: 2.3, halfY: 3.5, walkableTop: false },
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 4.8 : 6.5 + rng() * (halfSize * 0.36);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: Math.cos(angle) * dist,
+      z: Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `granja-embrujada-${count}p`,
+    scenarioId: 'granja-embrujada',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'haunted-manor',
+    surfaceZones: [],
+    ramps: [],
+    portals,
+    isFrozen: false,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders: [...buildCorralWallColliders(corrals)],
+    cylinderColliders,
+  };
+}
+
+/**
+ * Escenario 16 — NAVIDAD EN LA GRANJA:
+ * Plaza navideña nevada alrededor de un gigantesco árbol de Navidad iluminado,
+ * pista de patinaje circular en hielo, cajas de regalos, trineo aéreo y casitas navideñas como corrales.
+ */
+function buildChristmasFarmMap(
+  count: number,
+  mode: GameModeId,
+  teamCount: number,
+  seed: number
+): FarmMapConfig {
+  const scenarioDef = getScenarioDefinition('navidad-granja');
+  const halfSize = count <= 4 ? 40 : count <= 6 ? 48 : count <= 8 ? 55 : count <= 10 ? 62 : 68;
+  const corralCount = resolveCorralCount(count, mode, teamCount);
+  const chickenCount = Math.min(36, Math.max(6, Math.ceil(count / 2) * 6));
+  const rng = createSeededRng(seed + count * 113 + 1616);
+
+  const corrals: CorralConfig[] = [];
+  const ringRadius = halfSize * 0.66;
+  for (let i = 0; i < corralCount; i++) {
+    const pal = PALETTE_12[i % PALETTE_12.length]!;
+    const angle = (i / corralCount) * Math.PI * 2 + Math.PI * 0.25;
+    const cx = Math.cos(angle) * ringRadius;
+    const cz = Math.sin(angle) * ringRadius;
+    const gateSide: CorralConfig['gateSide'] =
+      Math.abs(cx) >= Math.abs(cz) ? (cx > 0 ? 'west' : 'east') : cz > 0 ? 'north' : 'south';
+    const len = Math.hypot(cx, cz) || 1;
+    corrals.push({
+      id: `corral-${i + 1}`,
+      name: `Casita ${pal.name}`,
+      colorHex: pal.hex,
+      colorCss: pal.css,
+      symbol: pal.symbol,
+      centerX: cx,
+      centerZ: cz,
+      halfX: 5.0,
+      halfZ: 4.8,
+      gateSide,
+      spawnX: cx - (cx / len) * 7.2,
+      spawnZ: cz - (cz / len) * 7.2,
+      spawnYaw: Math.atan2(-cx, -cz),
+    });
+  }
+
+  // Pista de patinaje en anillo alrededor del árbol navideño central
+  const surfaceZones: SurfaceZoneConfig[] = [
+    { id: 'xmas-rink', kind: 'ice', shape: 'ellipse', x: 0, z: 0, rx: 12.5, rz: 12.5, speedMult: 1.12, frictionMult: 0.34 },
+  ];
+
+  const cylinderColliders: CylinderCollider[] = [
+    { id: 'col-xmas-tree', label: 'Árbol de Navidad', x: 0, y: 4.5, z: 0, radius: 2.8, halfY: 4.5, walkableTop: false },
+  ];
+
+  const boxColliders: BoxCollider[] = [
+    { id: 'col-gift-w', label: 'Regalo Gigante', x: -14.5, y: 0.8, z: -4, halfX: 1.6, halfY: 0.8, halfZ: 1.6, walkableTop: true },
+    { id: 'col-gift-e', label: 'Regalo Gigante', x: 14.5, y: 0.8, z: 4, halfX: 1.6, halfY: 0.8, halfZ: 1.6, walkableTop: true },
+    ...buildCorralWallColliders(corrals),
+  ];
+
+  const ambientChickens: AmbientChickenSpawn[] = [];
+  for (let i = 0; i < chickenCount; i++) {
+    const type: ChickenType =
+      i === 0 ? 'golden' : i % 9 === 0 ? 'rooster' : i % 5 === 0 ? 'chubby' : i % 4 === 0 ? 'sprinter' : 'common';
+    const angle = (i / Math.max(1, chickenCount - 1)) * Math.PI * 2 + rng() * 0.25;
+    const dist = i === 0 ? 5.2 : 7.0 + rng() * (halfSize * 0.36);
+    ambientChickens.push({
+      id: `chicken-${i + 1}`,
+      type,
+      x: Math.cos(angle) * dist,
+      z: Math.sin(angle) * dist,
+      yaw: rng() * Math.PI * 2,
+    });
+  }
+
+  return {
+    id: `navidad-granja-${count}p`,
+    scenarioId: 'navidad-granja',
+    name: scenarioDef.name,
+    halfSize,
+    boundsRadius: halfSize - 1,
+    hasRiver: false,
+    hasBridge: false,
+    corralStyle: 'christmas-cottage',
+    surfaceZones,
+    ramps: [],
+    isFrozen: true,
+    river: { ...RIVER, speedMultiplier: 1.0 },
+    bridge: BRIDGE,
+    barn: { x: 0, z: -(halfSize + 24), widthX: 1, depthZ: 1, wallHeight: 1 },
+    windmill: { x: halfSize + 24, z: 0, baseRadius: 1, towerHeight: 1, bladeAngularSpeed: 0 },
+    corrals,
+    hills: [],
+    crops: [],
+    props: [],
+    ambientChickens,
+    boxColliders,
+    cylinderColliders,
+  };
+}
+
+/**
  * Genera un mapa escalado dinámicamente para 2 hasta 12 participantes y para
  * todos los escenarios, respetando las distribuciones espaciales propias de cada tema.
  */
@@ -1685,24 +2845,22 @@ export function createScaledFarmMap(
   const scenarioDef = getScenarioDefinition(scenarioId);
   const count = Math.max(2, Math.min(12, Math.round(participantCount)));
 
-  // Escenarios con arquitectura espacial 100% propia (Etapa 1)
-  if (scenarioId === 'granja-congelada') {
-    return buildFrozenVillageMap(count, mode, teamCount, seed);
-  }
-  if (scenarioId === 'barco-pirata') {
-    return buildPirateShipMap(count, mode, teamCount, seed);
-  }
-  if (scenarioId === 'tren-carga') {
-    return buildCargoTrainMap(count, mode, teamCount, seed);
-  }
-
-  if (scenarioId === 'el-volcan') {
-    return buildVolcanoMap(count, mode, teamCount, seed);
-  }
-
-  if (scenarioId === 'castillo-encantado') {
-    return buildCastleMap(count, mode, teamCount, seed);
-  }
+  // Los 15 escenarios rediseñados con arquitectura espacial 100% propia (Etapas 1 a 5)
+  if (scenarioId === 'granja-congelada') return buildFrozenVillageMap(count, mode, teamCount, seed);
+  if (scenarioId === 'barco-pirata') return buildPirateShipMap(count, mode, teamCount, seed);
+  if (scenarioId === 'tren-carga') return buildCargoTrainMap(count, mode, teamCount, seed);
+  if (scenarioId === 'el-volcan') return buildVolcanoMap(count, mode, teamCount, seed);
+  if (scenarioId === 'castillo-encantado') return buildCastleMap(count, mode, teamCount, seed);
+  if (scenarioId === 'invasion-extraterrestre') return buildAlienInvasionMap(count, mode, teamCount, seed);
+  if (scenarioId === 'isla-tropical') return buildTropicalIslandMap(count, mode, teamCount, seed);
+  if (scenarioId === 'los-tejados') return buildRooftopsMap(count, mode, teamCount, seed);
+  if (scenarioId === 'parque-diversiones') return buildAmusementParkMap(count, mode, teamCount, seed);
+  if (scenarioId === 'viejo-oeste') return buildWildWestMap(count, mode, teamCount, seed);
+  if (scenarioId === 'reino-dulces') return buildCandyKingdomMap(count, mode, teamCount, seed);
+  if (scenarioId === 'valle-jurasico') return buildJurassicValleyMap(count, mode, teamCount, seed);
+  if (scenarioId === 'desierto-egipcio') return buildEgyptianDesertMap(count, mode, teamCount, seed);
+  if (scenarioId === 'granja-embrujada') return buildHauntedFarmMap(count, mode, teamCount, seed);
+  if (scenarioId === 'navidad-granja') return buildChristmasFarmMap(count, mode, teamCount, seed);
 
   const isFrozen = scenarioDef.isIce;
 

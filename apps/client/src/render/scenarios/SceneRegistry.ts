@@ -5,11 +5,21 @@ import { buildPirateShipScene } from './PirateShipBuilder.js';
 import { buildCargoTrainScene } from './CargoTrainBuilder.js';
 import { buildVolcanoScene } from './VolcanoBuilder.js';
 import { buildCastleScene } from './CastleBuilder.js';
+import { buildAlienInvasionScene } from './AlienInvasionBuilder.js';
+import { buildTropicalIslandScene } from './TropicalIslandBuilder.js';
+import { buildRooftopsScene } from './RooftopsBuilder.js';
+import { buildAmusementParkScene } from './AmusementParkBuilder.js';
+import { buildWildWestScene } from './WildWestBuilder.js';
+import { buildCandyKingdomScene } from './CandyKingdomBuilder.js';
+import { buildJurassicValleyScene } from './JurassicValleyBuilder.js';
+import { buildEgyptianDesertScene } from './EgyptianDesertBuilder.js';
+import { buildHauntedFarmScene } from './HauntedFarmBuilder.js';
+import { buildChristmasFarmScene } from './ChristmasFarmBuilder.js';
 
 /**
- * Enrutador modular de escenarios 3D:
+ * Enrutador modular de escenarios 3D (16 de 16 escenarios con identidad propia):
  * - 'la-granja' conserva intacto el escenario original (referencia artística).
- * - Los escenarios rediseñados usan constructores 3D independientes con arquitectura,
+ * - Los 15 escenarios rediseñados usan constructores 3D independientes con arquitectura,
  *   distribución espacial, corrales y animaciones 100% propias.
  */
 export function buildScenarioScene(map: FarmMapConfig): BuiltFarmScene {
@@ -24,6 +34,26 @@ export function buildScenarioScene(map: FarmMapConfig): BuiltFarmScene {
       return buildVolcanoScene(map);
     case 'castillo-encantado':
       return buildCastleScene(map);
+    case 'invasion-extraterrestre':
+      return buildAlienInvasionScene(map);
+    case 'isla-tropical':
+      return buildTropicalIslandScene(map);
+    case 'los-tejados':
+      return buildRooftopsScene(map);
+    case 'parque-diversiones':
+      return buildAmusementParkScene(map);
+    case 'viejo-oeste':
+      return buildWildWestScene(map);
+    case 'reino-dulces':
+      return buildCandyKingdomScene(map);
+    case 'valle-jurasico':
+      return buildJurassicValleyScene(map);
+    case 'desierto-egipcio':
+      return buildEgyptianDesertScene(map);
+    case 'granja-embrujada':
+      return buildHauntedFarmScene(map);
+    case 'navidad-granja':
+      return buildChristmasFarmScene(map);
     case 'la-granja':
     default:
       return buildFarmScene(map);
