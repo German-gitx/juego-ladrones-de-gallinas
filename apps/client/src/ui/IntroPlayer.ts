@@ -586,31 +586,146 @@ export class IntroPlayer {
     ctx.translate(w * 0.5, h * 0.44);
     ctx.scale(pop, pop);
 
-    // Emblema geométrico Yermain Games
+    // Emblema Yermain Games con perrito French Poodle animado
     ctx.fillStyle = '#19274d';
     ctx.strokeStyle = '#ffd43b';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.roundRect(-52, -98, 104, 104, 24);
+    ctx.roundRect(-64, -124, 128, 128, 30);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = '#ffe45e';
-    ctx.lineWidth = 9;
+    // Animación alegre del perrito French Poodle: saltito + meneo de colita + orejas + parpadeo
+    const hopCycle = Math.abs(Math.sin(st * 5.2));
+    const hopY = -hopCycle * 11;
+    const squashX = 1 + (0.5 - hopCycle) * 0.08;
+    const squashY = 1 - (0.5 - hopCycle) * 0.08;
+    const tailWag = Math.sin(st * 19) * 0.38;
+    const earBounce = -hopCycle * 3.2;
+    const isBlinking = (st > 1.25 && st < 1.38) || (st > 2.05 && st < 2.16);
+
+    // Sombra bajo las patitas
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 28 - hopCycle * 6, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, -24 + hopY);
+    ctx.scale(squashX, squashY);
+
+    // Colita con pompón meneándose
+    ctx.save();
+    ctx.translate(22, -10);
+    ctx.rotate(tailWag);
+    ctx.strokeStyle = '#efe6d8';
+    ctx.lineWidth = 6;
     ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-24, -66);
-    ctx.lineTo(0, -40);
-    ctx.lineTo(24, -66);
-    ctx.moveTo(0, -40);
-    ctx.lineTo(0, -16);
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(12, -10, 15, -22);
     ctx.stroke();
-
-    ctx.fillStyle = '#5ce1e6';
+    ctx.fillStyle = '#fffdf8';
     ctx.beginPath();
-    ctx.arc(26, -22, 6, 0, Math.PI * 2);
+    ctx.arc(16, -24, 9.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+
+    // Patitas con pompones en tobillos
+    ctx.strokeStyle = '#efe6d8';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-14, -6);
+    ctx.lineTo(-16, 10);
+    ctx.moveTo(14, -6);
+    ctx.lineTo(16, 10);
+    ctx.stroke();
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.arc(-16, 5, 5.5, 0, Math.PI * 2);
+    ctx.arc(16, 5, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cuerpo y pecho esponjoso de caniche
+    ctx.fillStyle = '#f5eee2';
+    ctx.beginPath();
+    ctx.ellipse(4, -12, 20, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.arc(-9, -16, 14, 0, Math.PI * 2);
+    ctx.arc(3, -18, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Collar rojo + medalla dorada
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(-16, -28);
+    ctx.quadraticCurveTo(-1, -20, 15, -28);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe45e';
+    ctx.beginPath();
+    ctx.arc(-1, -21, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orejas esponjosas laterales rebotando
+    ctx.fillStyle = '#f3ece0';
+    ctx.beginPath();
+    ctx.ellipse(-25, -40 + earBounce, 9, 15, 0.12, 0, Math.PI * 2);
+    ctx.ellipse(23, -40 + earBounce, 9, 15, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.arc(-26, -30 + earBounce, 6.5, 0, Math.PI * 2);
+    ctx.arc(24, -30 + earBounce, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cabeza + copete rizado clásico de French Poodle
+    ctx.fillStyle = '#fffdf8';
+    ctx.beginPath();
+    ctx.arc(-1, -43, 18.5, 0, Math.PI * 2);
+    ctx.arc(-12, -62, 9.5, 0, Math.PI * 2);
+    ctx.arc(-1, -66, 11.5, 0, Math.PI * 2);
+    ctx.arc(10, -62, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ojos expresivos (con parpadeo)
+    ctx.fillStyle = '#1e2433';
+    if (isBlinking) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#1e2433';
+      ctx.beginPath();
+      ctx.moveTo(-12, -45);
+      ctx.lineTo(-5, -45);
+      ctx.moveTo(3, -45);
+      ctx.lineTo(10, -45);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(-8.5, -45, 4.2, 0, Math.PI * 2);
+      ctx.arc(6.5, -45, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-9.8, -46.5, 1.5, 0, Math.PI * 2);
+      ctx.arc(5.2, -46.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Naricita y lengüita rosada feliz
+    ctx.fillStyle = '#231f20';
+    ctx.beginPath();
+    ctx.ellipse(-1, -38.5, 4.8, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff7597';
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -34);
+    ctx.quadraticCurveTo(-1, -26.5, 2.8, -34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
     // Texto oficial Yermain Games + PRESENTA
     const titlePx = Math.max(28, Math.min(w * 0.065, 54));
@@ -618,11 +733,11 @@ export class IntroPlayer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffe45e';
-    ctx.fillText('Yermain Games', 0, 44);
+    ctx.fillText('Yermain Games', 0, 48);
 
     ctx.font = `800 ${Math.max(13, Math.min(w * 0.022, 18))}px "Trebuchet MS", "Segoe UI", sans-serif`;
     ctx.fillStyle = '#b9d6ff';
-    ctx.fillText('PRESENTA', 0, 86);
+    ctx.fillText('PRESENTA', 0, 88);
     ctx.restore();
   }
 

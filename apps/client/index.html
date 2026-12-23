@@ -57,17 +57,63 @@
           </div>
 
           <footer class="studio-brand-footer" aria-label="Creado por Yermain Games">
-            <svg class="studio-logo-svg" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true">
+            <svg class="studio-logo-svg poodle-logo-svg" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
               <defs>
                 <linearGradient id="yg-grad" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stop-color="#ffe45e" />
                   <stop offset="100%" stop-color="#ff8c24" />
                 </linearGradient>
+                <radialGradient id="yg-bg" cx="50%" cy="35%" r="65%">
+                  <stop offset="0%" stop-color="#29407a" />
+                  <stop offset="100%" stop-color="#131e3d" />
+                </radialGradient>
               </defs>
-              <rect x="2" y="2" width="36" height="36" rx="10" fill="#1e2d56" stroke="url(#yg-grad)" stroke-width="3" />
-              <path d="M11 12l9 9 9-9" fill="none" stroke="url(#yg-grad)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M20 21v9" fill="none" stroke="url(#yg-grad)" stroke-width="3.6" stroke-linecap="round" />
-              <circle cx="29" cy="27" r="2.6" fill="#5ce1e6" />
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#yg-bg)" stroke="url(#yg-grad)" stroke-width="3.2" />
+              <!-- Sombra del suelo -->
+              <ellipse class="poodle-shadow" cx="32" cy="53" rx="14" ry="3" fill="rgba(0,0,0,0.35)" />
+              <g class="poodle-body">
+                <!-- Colita con pompón animado -->
+                <g class="poodle-tail">
+                  <path d="M43 41 Q50 36 51 30" fill="none" stroke="#efe6d8" stroke-width="3" stroke-linecap="round" />
+                  <circle cx="51.5" cy="28.5" r="4.5" fill="#fffdf8" stroke="#d8cbb8" stroke-width="1" />
+                </g>
+                <!-- Patitas con pompones -->
+                <line x1="25" y1="43" x2="24" y2="51" stroke="#efe6d8" stroke-width="3.2" stroke-linecap="round" />
+                <line x1="39" y1="43" x2="40" y2="51" stroke="#efe6d8" stroke-width="3.2" stroke-linecap="round" />
+                <circle cx="24" cy="48.5" r="2.8" fill="#fffdf8" />
+                <circle cx="40" cy="48.5" r="2.8" fill="#fffdf8" />
+                <!-- Cuerpo y pecho esponjoso -->
+                <ellipse cx="34" cy="40" rx="10" ry="7.2" fill="#f7f1e6" />
+                <circle cx="27" cy="38" r="7.2" fill="#fffdf8" />
+                <circle cx="33" cy="37" r="6.8" fill="#fffdf8" />
+                <!-- Collar rojo + medalla dorada -->
+                <path d="M23 32 Q31 36 39 32" fill="none" stroke="#e63946" stroke-width="2.8" stroke-linecap="round" />
+                <circle cx="31" cy="35.5" r="2.3" fill="#ffe45e" stroke="#d97706" stroke-width="0.7" />
+                <!-- Orejas esponjosas de French Poodle -->
+                <g class="poodle-ears">
+                  <ellipse cx="19" cy="26" rx="4.6" ry="7.8" fill="#f5efe4" stroke="#dfd3c0" stroke-width="1" />
+                  <circle cx="18.5" cy="31.5" r="3.4" fill="#fffdf8" />
+                  <ellipse cx="43" cy="26" rx="4.6" ry="7.8" fill="#f5efe4" stroke="#dfd3c0" stroke-width="1" />
+                  <circle cx="43.5" cy="31.5" r="3.4" fill="#fffdf8" />
+                </g>
+                <!-- Cabeza y hocico -->
+                <circle cx="31" cy="25" r="9.2" fill="#fffdf8" />
+                <!-- Copete rizado clásico de caniche -->
+                <circle cx="25.5" cy="15.5" r="4.6" fill="#fffdf8" />
+                <circle cx="31" cy="13.5" r="5.4" fill="#fffdf8" />
+                <circle cx="36.5" cy="15.5" r="4.6" fill="#fffdf8" />
+                <circle cx="31" cy="16.5" r="4.8" fill="#fffdf8" />
+                <!-- Ojos expresivos con parpadeo -->
+                <g class="poodle-eyes">
+                  <circle cx="27.2" cy="24" r="2.1" fill="#1e2433" />
+                  <circle cx="34.8" cy="24" r="2.1" fill="#1e2433" />
+                  <circle cx="26.6" cy="23.3" r="0.75" fill="#ffffff" />
+                  <circle cx="34.2" cy="23.3" r="0.75" fill="#ffffff" />
+                </g>
+                <!-- Nariz y lengüita feliz -->
+                <ellipse cx="31" cy="27.2" rx="2.3" ry="1.6" fill="#231f20" />
+                <path d="M29.2 29.3 Q31 32.8 32.8 29.3 Z" fill="#ff7597" />
+              </g>
             </svg>
             <span class="studio-brand-text">Creado por <strong>Yermain Games</strong></span>
           </footer>
@@ -455,8 +501,45 @@
             <span class="version-tag">Yermain Games</span>
           </div>
           <div class="credits-hero">
+            <svg class="studio-logo-svg poodle-logo-svg credits-poodle" viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="#18274d" stroke="#ffd43b" stroke-width="3.2" />
+              <ellipse class="poodle-shadow" cx="32" cy="53" rx="14" ry="3" fill="rgba(0,0,0,0.35)" />
+              <g class="poodle-body">
+                <g class="poodle-tail">
+                  <path d="M43 41 Q50 36 51 30" fill="none" stroke="#efe6d8" stroke-width="3" stroke-linecap="round" />
+                  <circle cx="51.5" cy="28.5" r="4.5" fill="#fffdf8" />
+                </g>
+                <line x1="25" y1="43" x2="24" y2="51" stroke="#efe6d8" stroke-width="3.2" stroke-linecap="round" />
+                <line x1="39" y1="43" x2="40" y2="51" stroke="#efe6d8" stroke-width="3.2" stroke-linecap="round" />
+                <circle cx="24" cy="48.5" r="2.8" fill="#fffdf8" />
+                <circle cx="40" cy="48.5" r="2.8" fill="#fffdf8" />
+                <ellipse cx="34" cy="40" rx="10" ry="7.2" fill="#f7f1e6" />
+                <circle cx="27" cy="38" r="7.2" fill="#fffdf8" />
+                <circle cx="33" cy="37" r="6.8" fill="#fffdf8" />
+                <path d="M23 32 Q31 36 39 32" fill="none" stroke="#e63946" stroke-width="2.8" stroke-linecap="round" />
+                <circle cx="31" cy="35.5" r="2.3" fill="#ffe45e" />
+                <g class="poodle-ears">
+                  <ellipse cx="19" cy="26" rx="4.6" ry="7.8" fill="#f5efe4" />
+                  <circle cx="18.5" cy="31.5" r="3.4" fill="#fffdf8" />
+                  <ellipse cx="43" cy="26" rx="4.6" ry="7.8" fill="#f5efe4" />
+                  <circle cx="43.5" cy="31.5" r="3.4" fill="#fffdf8" />
+                </g>
+                <circle cx="31" cy="25" r="9.2" fill="#fffdf8" />
+                <circle cx="25.5" cy="15.5" r="4.6" fill="#fffdf8" />
+                <circle cx="31" cy="13.5" r="5.4" fill="#fffdf8" />
+                <circle cx="36.5" cy="15.5" r="4.6" fill="#fffdf8" />
+                <g class="poodle-eyes">
+                  <circle cx="27.2" cy="24" r="2.1" fill="#1e2433" />
+                  <circle cx="34.8" cy="24" r="2.1" fill="#1e2433" />
+                  <circle cx="26.6" cy="23.3" r="0.75" fill="#ffffff" />
+                  <circle cx="34.2" cy="23.3" r="0.75" fill="#ffffff" />
+                </g>
+                <ellipse cx="31" cy="27.2" rx="2.3" ry="1.6" fill="#231f20" />
+                <path d="M29.2 29.3 Q31 32.8 32.8 29.3 Z" fill="#ff7597" />
+              </g>
+            </svg>
             <strong>Yermain Games</strong>
-            <p>¡Ladrones de Gallinas! (Chicken Heist!) · v0.7.0</p>
+            <p>¡Ladrones de Gallinas! (Chicken Heist!) · v1.0.0</p>
           </div>
           <ul class="howto-list">
             <li><b>Estudio creador:</b> Yermain Games — Diseño, dirección creativa y desarrollo integral.</li>

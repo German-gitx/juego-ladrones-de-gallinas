@@ -1362,6 +1362,63 @@ body,
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
 }
 
+.credits-poodle {
+  display: block;
+  margin: 0 auto 6px;
+}
+
+.poodle-logo-svg .poodle-body {
+  transform-origin: 32px 48px;
+  animation: poodleBounce 1.6s ease-in-out infinite;
+}
+
+.poodle-logo-svg .poodle-shadow {
+  transform-origin: 32px 53px;
+  animation: poodleShadow 1.6s ease-in-out infinite;
+}
+
+.poodle-logo-svg .poodle-tail {
+  transform-origin: 43px 41px;
+  animation: poodleTailWag 0.38s ease-in-out infinite alternate;
+}
+
+.poodle-logo-svg .poodle-ears {
+  transform-origin: 31px 22px;
+  animation: poodleEarBounce 1.6s ease-in-out infinite;
+}
+
+.poodle-logo-svg .poodle-eyes {
+  transform-origin: 31px 24px;
+  animation: poodleBlink 4.2s ease-in-out infinite;
+}
+
+@keyframes poodleBounce {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  25% { transform: translateY(1px) scaleY(0.95) scaleX(1.04); }
+  55% { transform: translateY(-3.5px) scaleY(1.04) scaleX(0.97); }
+  80% { transform: translateY(0.6px) scaleY(0.97); }
+}
+
+@keyframes poodleShadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.4; }
+  55% { transform: scaleX(0.76); opacity: 0.22; }
+}
+
+@keyframes poodleTailWag {
+  0% { transform: rotate(-16deg); }
+  100% { transform: rotate(18deg); }
+}
+
+@keyframes poodleEarBounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  55% { transform: translateY(-1.8px) rotate(-2deg); }
+}
+
+@keyframes poodleBlink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+
 .studio-brand-text {
   font-size: 13px;
   font-weight: 700;
