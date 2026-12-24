@@ -504,6 +504,39 @@ export function buildPirateShipScene(map: FarmMapConfig): BuiltFarmScene {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // 7. REMASTERIZACIÓN: TENTÁCULOS DEL KRAKEN Y ALETAS DE TIBURÓN EN EL OCÉANO
+  // -------------------------------------------------------------------------
+  const krakenMat = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0x9b2c6b, roughness: 0.45 }));
+  const tentacles: { node: THREE.Group; baseY: number; phase: number }[] = [];
+  const tentacleCoords = [
+    [-halfX * 0.55, -(halfZ + 6.5)],
+    [halfX * 0.45, -(halfZ + 7.2)],
+    [-halfX * 0.35, halfZ + 6.8],
+    [halfX * 0.52, halfZ + 6.4],
+  ];
+  tentacleCoords.forEach(([tx, tz], idx) => {
+    const tGroup = new THREE.Group();
+    tGroup.position.set(tx!, -3.2, tz!);
+    const seg1 = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.65, 1.35, 6.8, 10)), krakenMat);
+    seg1.position.y = 3.4;
+    const tip = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.65, 3.2, 10)), krakenMat);
+    tip.position.set(0.6, 8.0, 0);
+    tip.rotation.z = -0.35;
+    tGroup.add(seg1, tip);
+    group.add(tGroup);
+    tentacles.push({ node: tGroup, baseY: -3.2, phase: idx * 1.55 });
+  });
+
+  const sharkMat = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0x52657a, roughness: 0.5 }));
+  const sharks: { mesh: THREE.Mesh; radiusX: number; radiusZ: number; speed: number; phase: number }[] = [];
+  for (let i = 0; i < 3; i++) {
+    const fin = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.95, 2.4, 4)), sharkMat);
+    fin.scale.set(0.35, 1, 1);
+    group.add(fin);
+    sharks.push({ mesh: fin, radiusX: halfX + 12 + i * 6, radiusZ: halfZ + 11 + i * 5, speed: 0.32 + i * 0.06, phase: i * 2.1 });
+  }
+
   const debugGroup = buildDebugCollidersGroup(map, tracker);
   group.add(debugGroup);
 
@@ -514,6 +547,17 @@ export function buildPirateShipScene(map: FarmMapConfig): BuiltFarmScene {
     debugGroup,
     updateVisuals(elapsed: number): void {
       oceanUniforms.uTime.value = elapsed;
+
+      // Tentáculos del Kraken agitándose junto al galeón + tiburones patrullando
+      for (const tn of tentacles) {
+        tn.node.position.y = tn.baseY + Math.sin(elapsed * 2.2 + tn.phase) * 1.8;
+        tn.node.rotation.z = Math.sin(elapsed * 3.1 + tn.phase) * 0.28;
+      }
+      for (const sh of sharks) {
+        const a = elapsed * sh.speed + sh.phase;
+        sh.mesh.position.set(Math.cos(a) * sh.radiusX, -2.5, Math.sin(a) * sh.radiusZ);
+        sh.mesh.rotation.y = -a;
+      }
 
       // Balanceo marino sutil en mástil y velas (sin marear la cámara)
       mastGroup.rotation.x = Math.sin(elapsed * 1.15) * 0.025;

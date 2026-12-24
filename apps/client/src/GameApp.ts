@@ -638,7 +638,7 @@ export class GameApp {
     for (const c of snap.chickens) {
       liveChickenIds.add(c.id);
       if (!this.chickenRigs.has(c.id)) {
-        const rig = createChickenRig(c);
+        const rig = createChickenRig(c, this.activeMap.scenarioId);
         this.chickenRigs.set(c.id, rig);
         this.scene.add(rig.root);
       }

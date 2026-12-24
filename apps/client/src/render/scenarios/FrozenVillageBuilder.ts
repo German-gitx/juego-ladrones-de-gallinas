@@ -549,6 +549,47 @@ export function buildFrozenVillageScene(map: FarmMapConfig): BuiltFarmScene {
     group.add(mtn);
   }
 
+  // -------------------------------------------------------------------------
+  // 7. REMASTERIZACIÓN: AURORA BOREAL Y PINGÜINOS CARICATURESCOS ANIMADOS
+  // -------------------------------------------------------------------------
+  const auroraMat = tracker.trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x4ef2c2,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const auroraBand = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(110, 14, 12, 1)), auroraMat);
+  auroraBand.position.set(0, 26, -(half + 34));
+  group.add(auroraBand);
+
+  const pengBlack = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.6 }));
+  const pengWhite = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }));
+  const pengBeak = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0xff922b, roughness: 0.5 }));
+  const penguins: { node: THREE.Group; phase: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.4;
+    const px = Math.cos(a) * 14.8;
+    const pz = Math.sin(a) * 11.4;
+    const pg = new THREE.Group();
+    pg.position.set(px, sampleBaseTerrainY(map, px, pz), pz);
+    pg.rotation.y = Math.atan2(-px, -pz);
+    const body = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.36, 0.48, 1.15, 10)), pengBlack);
+    body.position.y = 0.58;
+    const belly = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.34, 8, 8)), pengWhite);
+    belly.position.set(0, 0.55, 0.24);
+    const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.34, 10, 8)), pengBlack);
+    head.position.y = 1.28;
+    const beak = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.11, 0.28, 6)), pengBeak);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 1.24, 0.36);
+    pg.add(body, belly, head, beak);
+    group.add(pg);
+    penguins.push({ node: pg, phase: i * 1.3 });
+  }
+
   const debugGroup = buildDebugCollidersGroup(map, tracker);
   group.add(debugGroup);
 
@@ -559,6 +600,11 @@ export function buildFrozenVillageScene(map: FarmMapConfig): BuiltFarmScene {
     debugGroup,
     updateVisuals(elapsed: number): void {
       iceUniforms.uTime.value = elapsed;
+      auroraMat.opacity = 0.22 + Math.sin(elapsed * 1.1) * 0.08;
+      auroraBand.position.y = 26 + Math.sin(elapsed * 0.7) * 1.6;
+      for (const pg of penguins) {
+        pg.node.rotation.z = Math.sin(elapsed * 5.2 + pg.phase) * 0.14;
+      }
 
       // Humo animado saliendo de la chimenea de la cabaña
       for (const puff of smokePuffs) {

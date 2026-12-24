@@ -1413,6 +1413,68 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     debugGroup.add(m);
   }
 
+  // -------------------------------------------------------------------------
+  // REMASTERIZACIÓN DE LA GRANJA: TRACTOR ANIMADO, PATOS EN EL RÍO Y MARIPOSAS
+  // -------------------------------------------------------------------------
+  const tractor = new THREE.Group();
+  const tractorRed = trackMat(new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.45 }));
+  const tractorTire = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.85 }));
+  const tBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, 1.6, 2.2)), tractorRed);
+  tBody.position.y = 1.4;
+  tBody.castShadow = true;
+  const tCab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 1.5, 2.0)), tractorRed);
+  tCab.position.set(-0.8, 2.75, 0);
+  const bigWheelGeo = trackGeo(new THREE.CylinderGeometry(0.95, 0.95, 0.45, 12));
+  bigWheelGeo.rotateX(Math.PI / 2);
+  const smallWheelGeo = trackGeo(new THREE.CylinderGeometry(0.58, 0.58, 0.38, 10));
+  smallWheelGeo.rotateX(Math.PI / 2);
+  for (const s of [-1.2, 1.2]) {
+    const bw = new THREE.Mesh(bigWheelGeo, tractorTire);
+    bw.position.set(-1.0, 0.95, s);
+    const sw = new THREE.Mesh(smallWheelGeo, tractorTire);
+    sw.position.set(1.2, 0.58, s);
+    tractor.add(bw, sw);
+  }
+  tractor.add(tBody, tCab);
+  if (map.scenarioId === 'la-granja') {
+    group.add(tractor);
+  }
+
+  // Patitos amarillos nadando suavemente en el río de La Granja
+  const duckYellow = trackMat(new THREE.MeshStandardMaterial({ color: 0xffe047, roughness: 0.5 }));
+  const duckBeak = trackMat(new THREE.MeshStandardMaterial({ color: 0xff7b1c, roughness: 0.5 }));
+  const ducks: { node: THREE.Group; phase: number; speed: number }[] = [];
+  if (map.scenarioId === 'la-granja') {
+    for (let i = 0; i < 4; i++) {
+      const dk = new THREE.Group();
+      const db = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.42, 10, 8)), duckYellow);
+      db.scale.set(1.25, 0.85, 0.9);
+      const dh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 8, 8)), duckYellow);
+      dh.position.set(0.36, 0.34, 0);
+      const bk = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.24, 6)), duckBeak);
+      bk.rotation.z = -Math.PI / 2;
+      bk.position.set(0.64, 0.32, 0);
+      dk.add(db, dh, bk);
+      group.add(dk);
+      ducks.push({ node: dk, phase: i * 16 - 24, speed: 1.8 + (i % 2) * 0.5 });
+    }
+  }
+
+  // Mariposas coloridas revoloteando sobre los prados
+  const butterflies: { mesh: THREE.Mesh; bx: number; bz: number; phase: number }[] = [];
+  const bfColors = [0xff6b9d, 0xffe066, 0x72efdd, 0xc77dff];
+  for (let i = 0; i < 8; i++) {
+    const bf = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.45, 0.32)),
+      trackMat(new THREE.MeshBasicMaterial({ color: bfColors[i % bfColors.length], side: THREE.DoubleSide }))
+    );
+    const bx = (i % 4 - 1.5) * 14;
+    const bz = i < 4 ? -12 : 12;
+    bf.position.set(bx, 2.2, bz);
+    group.add(bf);
+    butterflies.push({ mesh: bf, bx, bz, phase: i * 1.1 });
+  }
+
   return {
     group,
     windmillHub,
@@ -1421,6 +1483,29 @@ export function buildFarmScene(map: FarmMapConfig): BuiltFarmScene {
     updateVisuals(elapsed: number, windmillAngle: number, enableSway: boolean): void {
       windmillHub.rotation.z = windmillAngle;
       mats.updateWaterTime(elapsed);
+
+      if (map.scenarioId === 'la-granja') {
+        const ta = elapsed * 0.18;
+        const tr = map.halfSize + 6.5;
+        tractor.position.set(Math.cos(ta) * tr, 0, Math.sin(ta) * tr);
+        tractor.rotation.y = -ta;
+
+        for (const dk of ducks) {
+          const span = map.halfSize * 1.7;
+          const x = (((elapsed * dk.speed + dk.phase + span * 0.5) % span) + span) % span - span * 0.5;
+          const z = getRiverCenterZ(map, x);
+          dk.node.position.set(x, map.river.waterSurfaceY + 0.12 + Math.sin(elapsed * 4 + dk.phase) * 0.05, z);
+        }
+      }
+
+      for (const bf of butterflies) {
+        bf.mesh.position.set(
+          bf.bx + Math.sin(elapsed * 2.1 + bf.phase) * 2.4,
+          1.9 + Math.sin(elapsed * 4.5 + bf.phase) * 0.55,
+          bf.bz + Math.cos(elapsed * 1.8 + bf.phase) * 2.4
+        );
+        bf.mesh.rotation.y = elapsed * 3.5 + bf.phase;
+      }
 
       if (enableSway) {
         for (const item of swayingNodes) {
