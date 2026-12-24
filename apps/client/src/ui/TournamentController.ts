@@ -5,6 +5,7 @@ import type {
   PlayerState,
   ScenarioId,
 } from '@chicken-heist/shared';
+import { SCENARIOS } from '@chicken-heist/game-config';
 import type { MatchLaunchConfig } from './MenuFlow.js';
 
 export interface TournamentConfig {
@@ -27,15 +28,17 @@ const TOURNAMENT_MODES: readonly GameModeId[] = [
   'golden-chicken',
   'explosive-chicken',
   'chicken-race',
+  'team-war',
+  'defend-farm',
 ];
 
-const TOURNAMENT_SCENARIOS: readonly ScenarioId[] = ['la-granja', 'granja-congelada'];
 const PLACEMENT_POINTS = [10, 7, 5, 3, 2, 1];
 
 export class TournamentController {
   private active = false;
   private config: TournamentConfig | null = null;
   private currentRound = 0;
+  private roundScenarios: ScenarioId[] = [];
   private standings = new Map<string, TournamentStanding>();
 
   public isActive(): boolean {
@@ -55,6 +58,8 @@ export class TournamentController {
     this.active = true;
     this.config = { ...cfg };
     this.currentRound = 1;
+    // Barajar los 28 escenarios para que cada torneo recorra mundos variados sin repetir
+    this.roundScenarios = SCENARIOS.map((s) => s.id).sort(() => Math.random() - 0.5);
     this.standings.clear();
     return this.buildRoundConfig(1);
   }
@@ -100,7 +105,8 @@ export class TournamentController {
   private buildRoundConfig(roundNum: number): MatchLaunchConfig {
     const cfg = this.config!;
     const mode = TOURNAMENT_MODES[(roundNum - 1) % TOURNAMENT_MODES.length]!;
-    const scenarioId = TOURNAMENT_SCENARIOS[(roundNum - 1) % TOURNAMENT_SCENARIOS.length]!;
+    const pool = this.roundScenarios.length > 0 ? this.roundScenarios : SCENARIOS.map((s) => s.id);
+    const scenarioId = pool[(roundNum - 1) % pool.length]!;
     return {
       mode,
       scenarioId,
@@ -110,7 +116,7 @@ export class TournamentController {
       durationSec: 60,
       targetScore: mode === 'chicken-race' ? 10 : 0,
       timeOfDay: roundNum === cfg.totalRounds ? 'sunset' : 'day',
-      weather: scenarioId === 'granja-congelada' ? 'snow' : 'clear',
+      weather: scenarioId === 'granja-congelada' || scenarioId === 'navidad-granja' ? 'snow' : 'clear',
       eventProfile: roundNum === cfg.totalRounds ? 'chaotic' : 'classic',
       playerCharacterId: cfg.playerCharacterId,
       playerName: cfg.playerName,

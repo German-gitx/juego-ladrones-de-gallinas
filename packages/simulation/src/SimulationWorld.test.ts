@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { GameModeId, ScenarioId } from '@chicken-heist/shared';
 import {
   ALL_PLAYABLE_CHARACTER_IDS,
   DEFAULT_FARM_CONFIG,
@@ -805,5 +806,44 @@ describe('SimulationWorld (headless 60Hz)', () => {
     const startX = p.position.x;
     for (let i = 0; i < 20; i++) fw.stepFixed();
     expect(p.position.x).toBeGreaterThan(startX + 1.0);
+  });
+
+  it('valida la matriz completa de 28 escenarios × 7 modalidades (196 combinaciones jugables sin errores)', () => {
+    const allModes: readonly GameModeId[] = [
+      'free-for-all',
+      'team-war',
+      'big-heist',
+      'golden-chicken',
+      'chicken-race',
+      'explosive-chicken',
+      'defend-farm',
+    ];
+    expect(SCENARIOS).toHaveLength(28);
+    expect(allModes).toHaveLength(7);
+
+    for (const scen of SCENARIOS) {
+      for (const mode of allModes) {
+        const map = createScaledFarmMap(4, mode, scen.id, 2, 12345);
+        const world = createSimulationWorld(map, {
+          seed: 12345,
+          enableBots: true,
+          allBots: true,
+          participantCount: 4,
+          countdownSec: 0,
+          matchDurationSec: 30,
+          mode,
+          scenarioId: scen.id,
+          teamCount: 2,
+          targetScore: mode === 'chicken-race' ? 15 : 0,
+          eventProfile: 'off',
+        });
+        for (let i = 0; i < 5; i++) world.stepFixed();
+        const snap = world.getSnapshot();
+        expect(snap.match.scenarioId).toBe(scen.id);
+        expect(snap.match.mode).toBe(mode);
+        expect(snap.players).toHaveLength(4);
+        expect(snap.players.every((pl) => Number.isFinite(pl.position.x) && Number.isFinite(pl.position.z))).toBe(true);
+      }
+    }
   });
 });
