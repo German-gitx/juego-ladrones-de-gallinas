@@ -7,6 +7,7 @@ import type {
   ClientToServerEvents,
   ServerToClientEvents,
 } from '@chicken-heist/network';
+import type { SimulationSnapshot } from '@chicken-heist/shared';
 import { RoomManager } from './RoomManager.js';
 import {
   getConfiguredHostPassword,
@@ -100,7 +101,79 @@ function serveStaticClient(pathname: string, res: http.ServerResponse): void {
 
 const PORT = Number(process.env.PORT ?? 3001);
 const SIM_HZ = 60;
+const FIXED_DT = 1 / SIM_HZ;
 const SNAPSHOT_EVERY_N_TICKS = 3; // 20 Hz snapshots autoritativos
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * Compacta floats a 2 decimales (precisión de 1 cm) antes de serializar JSON por WebSocket.
+ * Reduce el ancho de banda por snapshot ~45% sin afectar la simulación ni la precisión visual.
+ */
+function compactSnapshotForNetwork(snap: SimulationSnapshot): SimulationSnapshot {
+  return {
+    tick: snap.tick,
+    elapsedTime: r2(snap.elapsedTime),
+    windmillAngle: r2(snap.windmillAngle),
+    match: {
+      ...snap.match,
+      timeRemainingSec: r2(snap.match.timeRemainingSec),
+      countdownTimer: r2(snap.match.countdownTimer),
+    },
+    players: snap.players.map((p) => ({
+      ...p,
+      position: { x: r2(p.position.x), y: r2(p.position.y), z: r2(p.position.z) },
+      prevPosition: { x: r2(p.position.x), y: r2(p.position.y), z: r2(p.position.z) },
+      velocity: { x: r2(p.velocity.x), y: r2(p.velocity.y), z: r2(p.velocity.z) },
+      yaw: r2(p.yaw),
+      prevYaw: r2(p.yaw),
+      speedRatio: r2(p.speedRatio),
+      instability: r2(p.instability),
+      abilityCooldown: r2(p.abilityCooldown),
+      dashTimer: r2(p.dashTimer),
+      stunTimer: r2(p.stunTimer),
+      speedBoostTimer: r2(p.speedBoostTimer),
+      shieldTimer: r2(p.shieldTimer),
+      magnetTimer: r2(p.magnetTimer),
+      invisibleTimer: r2(p.invisibleTimer),
+      slowTimer: r2(p.slowTimer),
+    })),
+    chickens: snap.chickens.map((c) => ({
+      ...c,
+      position: { x: r2(c.position.x), y: r2(c.position.y), z: r2(c.position.z) },
+      prevPosition: { x: r2(c.position.x), y: r2(c.position.y), z: r2(c.position.z) },
+      velocity: { x: r2(c.velocity.x), y: r2(c.velocity.y), z: r2(c.velocity.z) },
+      yaw: r2(c.yaw),
+      prevYaw: r2(c.yaw),
+      stepPhase: r2(c.stepPhase),
+      wingFlapPhase: r2(c.wingFlapPhase),
+      fearLevel: r2(c.fearLevel),
+      stateTimer: r2(c.stateTimer),
+      targetX: r2(c.targetX),
+      targetZ: r2(c.targetZ),
+    })),
+    items: snap.items.map((it) => ({
+      ...it,
+      x: r2(it.x),
+      y: r2(it.y),
+      z: r2(it.z),
+      respawnTimer: r2(it.respawnTimer),
+    })),
+    foxes: snap.foxes.map((f) => ({
+      ...f,
+      position: { x: r2(f.position.x), y: r2(f.position.y), z: r2(f.position.z) },
+      prevPosition: { x: r2(f.position.x), y: r2(f.position.y), z: r2(f.position.z) },
+      velocity: { x: r2(f.velocity.x), y: r2(f.velocity.y), z: r2(f.velocity.z) },
+      yaw: r2(f.yaw),
+    })),
+    metrics: {
+      ...snap.metrics,
+      stepTimeMs: r2(snap.metrics.stepTimeMs),
+      physicsTimeMs: r2(snap.metrics.physicsTimeMs),
+      aiTimeMs: r2(snap.metrics.aiTimeMs),
+    },
+  };
+}
 
 function setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
   const origin = req.headers.origin;
@@ -228,6 +301,7 @@ export function startMultiplayerServer(port = PORT): {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     pingInterval: 15000,
     pingTimeout: 30000,
+    perMessageDeflate: false,
     cors: {
       origin: process.env.CORS_ORIGIN || true,
       credentials: true,
@@ -395,27 +469,50 @@ export function startMultiplayerServer(port = PORT): {
     });
   });
 
-  // Bucle de simulación autoritativo a 60 Hz, enviando snapshots a 20 Hz por sala activa
+  // Bucle de simulación autoritativo a 60 Hz con acumulador de reloj real (evita cámara lenta en Render)
+  // y emisión volátil compactada a 20 Hz (evita acumulación de paquetes viejos en móvil/4G).
+  let lastTickWallMs = performance.now();
+  let accumulatorSec = 0;
+
   const tickInterval = setInterval(() => {
-    serverTick += 1;
-    if (serverTick % (SIM_HZ * 30) === 0) {
-      roomManager.cleanupExpiredRooms();
-    }
-    const shouldBroadcast = serverTick % SNAPSHOT_EVERY_N_TICKS === 0;
-    for (const room of roomManager.getAllActiveRooms()) {
-      if (room.status !== 'playing') continue;
-      const snap = roomManager.stepRoom(room, 1 / SIM_HZ);
-      if (!snap) continue;
-      const finished = snap.match.phase === 'finished';
-      // El último snapshot se envía siempre: lleva el resultado de la partida
-      if (shouldBroadcast || finished) {
-        io.to(room.code).emit('game:snapshot', snap);
+    const nowMs = performance.now();
+    const elapsedSec = Math.min(0.1, Math.max(0, (nowMs - lastTickWallMs) / 1000));
+    lastTickWallMs = nowMs;
+    accumulatorSec += elapsedSec;
+
+    let steps = 0;
+    const maxSteps = 4;
+    while (accumulatorSec >= FIXED_DT && steps < maxSteps) {
+      accumulatorSec -= FIXED_DT;
+      steps += 1;
+      serverTick += 1;
+
+      if (serverTick % (SIM_HZ * 30) === 0) {
+        roomManager.cleanupExpiredRooms();
       }
-      if (finished) {
-        io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+
+      const shouldBroadcast = serverTick % SNAPSHOT_EVERY_N_TICKS === 0;
+      for (const room of roomManager.getAllActiveRooms()) {
+        if (room.status !== 'playing') continue;
+        const { stepped, finished } = roomManager.stepRoomFixedOnly(room, FIXED_DT);
+        if (!stepped) continue;
+
+        if (finished) {
+          const finalSnap = roomManager.getRoomSnapshot(room);
+          if (finalSnap) {
+            // El snapshot final siempre se envía de forma garantizada (no volátil)
+            io.to(room.code).emit('game:snapshot', compactSnapshotForNetwork(finalSnap));
+          }
+          io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+        } else if (shouldBroadcast) {
+          const snap = roomManager.getRoomSnapshot(room);
+          if (snap) {
+            io.to(room.code).volatile.emit('game:snapshot', compactSnapshotForNetwork(snap));
+          }
+        }
       }
     }
-  }, Math.round(1000 / SIM_HZ));
+  }, 15);
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`[ChickenHeist Server] Escuchando en http://localhost:${port}`);

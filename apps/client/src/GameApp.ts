@@ -78,6 +78,10 @@ export class GameApp {
   private onlineIsSpectator = false;
   private onlineLocalPlayerId: string | null = null;
   private onlineSnapshot: SimulationSnapshot | null = null;
+  private prevOnlineSnapshot: SimulationSnapshot | null = null;
+  private onlineInterpElapsed = 0;
+  private onlineSnapInterval = 0.05;
+  private lastOnlineSnapWallMs = 0;
   private onlineInputTimer = 0;
   private lastLaunchConfig: MatchLaunchConfig | null = null;
   private rafId: number | null = null;
@@ -224,7 +228,40 @@ export class GameApp {
       },
       onGameStarted: (payload) => this.startOnlineMatch(payload),
       onSnapshot: (snapshot) => {
+        const now = performance.now();
+        if (this.lastOnlineSnapWallMs > 0) {
+          const dtSnap = (now - this.lastOnlineSnapWallMs) / 1000;
+          if (dtSnap >= 0.02 && dtSnap <= 0.25) {
+            this.onlineSnapInterval = this.onlineSnapInterval * 0.7 + dtSnap * 0.3;
+          }
+        }
+        this.lastOnlineSnapWallMs = now;
+        this.prevOnlineSnapshot = this.onlineSnapshot;
+        // Enlazar prevPosition/prevYaw con el snapshot anterior para interpolar suavemente a 60 FPS
+        if (this.prevOnlineSnapshot) {
+          const prevPlayers = new Map(this.prevOnlineSnapshot.players.map((p) => [p.id, p]));
+          for (const p of snapshot.players) {
+            const prev = prevPlayers.get(p.id);
+            if (prev) {
+              p.prevPosition.x = prev.position.x;
+              p.prevPosition.y = prev.position.y;
+              p.prevPosition.z = prev.position.z;
+              p.prevYaw = prev.yaw;
+            }
+          }
+          const prevChickens = new Map(this.prevOnlineSnapshot.chickens.map((c) => [c.id, c]));
+          for (const c of snapshot.chickens) {
+            const prev = prevChickens.get(c.id);
+            if (prev) {
+              c.prevPosition.x = prev.position.x;
+              c.prevPosition.y = prev.position.y;
+              c.prevPosition.z = prev.position.z;
+              c.prevYaw = prev.yaw;
+            }
+          }
+        }
         this.onlineSnapshot = snapshot;
+        this.onlineInterpElapsed = 0;
       },
       onKicked: (reason) => {
         this.onlineActive = false;
@@ -570,6 +607,10 @@ export class GameApp {
     this.onlineIsSpectator = payload.isSpectator;
     this.onlineLocalPlayerId = payload.localPlayerId;
     this.onlineSnapshot = null;
+    this.prevOnlineSnapshot = null;
+    this.onlineInterpElapsed = 0;
+    this.onlineSnapInterval = 0.05;
+    this.lastOnlineSnapWallMs = 0;
     this.onlineInputTimer = 0;
     this.inMenu = false;
 
@@ -786,6 +827,8 @@ export class GameApp {
         this.renderer.render(this.scene, this.cameraController.getActiveCamera());
         return;
       }
+      this.onlineInterpElapsed += frameDt;
+      alpha = Math.min(1.0, this.onlineInterpElapsed / Math.max(0.033, this.onlineSnapInterval));
       snap = this.onlineSnapshot;
     } else {
       alpha = 0;

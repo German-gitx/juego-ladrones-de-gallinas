@@ -32,6 +32,8 @@ export class OnlineClient {
   private currentRoom: RoomStatePacket | null = null;
   private localPlayerId: string | null = null;
   private inputSequence = 0;
+  private lastInputHash = '';
+  private lastInputSentMs = 0;
 
   constructor(private readonly callbacks: OnlineClientCallbacks = {}) {}
 
@@ -352,11 +354,27 @@ export class OnlineClient {
 
   public sendInput(input: PlayerInput): void {
     if (!this.socket?.connected) return;
+    const mx = Math.round(input.moveX * 1000) / 1000;
+    const mz = Math.round(input.moveZ * 1000) / 1000;
+    const yaw = Math.round(input.cameraYaw * 1000) / 1000;
+    const hash = `${mx}|${mz}|${input.jump ? 1 : 0}${input.sprint ? 1 : 0}${input.action ? 1 : 0}${input.ability ? 1 : 0}${input.push ? 1 : 0}${input.drop ? 1 : 0}|${yaw}`;
+    const now = performance.now();
+    // Si el jugador no cambió su entrada y está quieto, enviar solo heartbeat cada 140 ms
+    const isIdle = mx === 0 && mz === 0 && !input.jump && !input.action && !input.ability && !input.push && !input.drop;
+    if (isIdle && hash === this.lastInputHash && now - this.lastInputSentMs < 140) {
+      return;
+    }
+    this.lastInputHash = hash;
+    this.lastInputSentMs = now;
     this.inputSequence += 1;
-    this.socket.emit('game:input', {
+    // Emisión volátil para que inputs atrasados nunca se acumulen en cola en redes móviles
+    this.socket.volatile.emit('game:input', {
       ...input,
+      moveX: mx,
+      moveZ: mz,
+      cameraYaw: yaw,
       sequence: this.inputSequence,
-      clientTimeMs: performance.now(),
+      clientTimeMs: now,
     });
   }
 

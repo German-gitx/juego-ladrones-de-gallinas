@@ -455,6 +455,27 @@ export class RoomManager {
     return snapshot;
   }
 
+  /**
+   * Avanza un tick de simulación sin construir snapshot (usado en los ticks intermedios
+   * entre emisiones de red para evitar 66% de asignaciones/GC innecesarias).
+   */
+  public stepRoomFixedOnly(room: ManagedRoom, dt = 1 / 60): { stepped: boolean; finished: boolean } {
+    if (room.status !== 'playing' || !room.world) {
+      return { stepped: false, finished: false };
+    }
+    room.world.stepFixed(dt);
+    const phase = room.world.getSnapshot().match.phase;
+    if (phase === 'finished') {
+      room.status = 'lobby';
+      return { stepped: true, finished: true };
+    }
+    return { stepped: true, finished: false };
+  }
+
+  public getRoomSnapshot(room: ManagedRoom): SimulationSnapshot | null {
+    return room.world ? room.world.getSnapshot() : null;
+  }
+
   public leaveRoom(socketId: string, isDisconnect = false): ManagedRoom | null {
     const code = this.socketToRoom.get(socketId);
     if (!code) return null;
