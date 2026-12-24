@@ -11,6 +11,8 @@ import {
 import { createSimulationWorld, drawbridgePhase, fogPhase, type SimulationWorld } from '@chicken-heist/simulation';
 import type { BuiltFarmScene } from './render/FarmSceneBuilder.js';
 import { buildScenarioScene } from './render/scenarios/SceneRegistry.js';
+import { EnvironmentDecorationManager } from './render/decoration/EnvironmentDecorationManager.js';
+import type { AmbientDensity } from './render/decoration/ScenarioDecorationProfiles.js';
 import { createCharacterRig, type CharacterRig } from './render/CharacterRig.js';
 import { createFoxSpriteTexture } from './render/CharacterSprites.js';
 import { createChickenRig, type ChickenRig } from './render/ChickenModel.js';
@@ -50,6 +52,8 @@ export class GameApp {
   private activeMap: FarmMapConfig = DEFAULT_FARM_CONFIG;
   private world: SimulationWorld;
   private farm: BuiltFarmScene;
+  private decoration: EnvironmentDecorationManager;
+  private ambientDensity: AmbientDensity = 'auto';
   private weatherPoints: THREE.Points | null = null;
   private weatherKind: WeatherKind = 'clear';
 
@@ -152,7 +156,15 @@ export class GameApp {
     this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
 
+    const savedDensity = localStorage.getItem('ch_ambient_density') as AmbientDensity | null;
+    if (savedDensity && ['auto', 'minimal', 'low', 'medium', 'high', 'ultra'].includes(savedDensity)) {
+      this.ambientDensity = savedDensity;
+    }
+    this.decoration = new EnvironmentDecorationManager(this.activeMap, this.ambientDensity);
+    this.scene.add(this.decoration.group);
+
     this.vfx = new VfxSystem();
+    this.vfx.setDustColor(this.decoration.getFootstepDustColor());
     this.scene.add(this.vfx.group);
 
     this.syncEntityVisuals(this.world.getSnapshot());
@@ -178,6 +190,10 @@ export class GameApp {
       },
       onQualityChange: (preset) => {
         this.qualityManager.setPreset(preset);
+      },
+      onAmbientDensityChange: (density) => {
+        this.ambientDensity = density;
+        this.rebuildDecorationLayer();
       },
       onBotDifficultyChange: (diff) => {
         this.world.setBotDifficulty(diff);
@@ -333,6 +349,14 @@ export class GameApp {
     }
 
     this.menuFlow.startInitialScreen();
+  }
+
+  private rebuildDecorationLayer(): void {
+    this.scene.remove(this.decoration.group);
+    this.decoration.dispose();
+    this.decoration = new EnvironmentDecorationManager(this.activeMap, this.ambientDensity);
+    this.scene.add(this.decoration.group);
+    this.vfx.setDustColor(this.decoration.getFootstepDustColor());
   }
 
   private clearDynamicVisuals(): void {
@@ -496,6 +520,7 @@ export class GameApp {
     this.activeMap = nextMap;
     this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
+    this.rebuildDecorationLayer();
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
     this.soundManager.setUrgentTempo(false);
@@ -571,6 +596,7 @@ export class GameApp {
     this.activeMap = nextMap;
     this.farm = buildScenarioScene(this.activeMap);
     this.scene.add(this.farm.group);
+    this.rebuildDecorationLayer();
 
     this.applyAtmosphere(cfg.timeOfDay, cfg.weather, this.activeMap.isFrozen);
     this.soundManager.setUrgentTempo(false);
@@ -835,6 +861,11 @@ export class GameApp {
       snap.windmillAngle,
       this.qualityManager.getSettings().enableSway
     );
+    this.decoration.update(
+      snap.elapsedTime,
+      frameDt,
+      this.qualityManager.getSettings().enableSway
+    );
 
     // Animar partículas temáticas del escenario (nieve, lluvia, brasas subiendo, viento lateral, magia)
     if (this.weatherPoints) {
@@ -998,6 +1029,7 @@ export class GameApp {
     this.onlineClient.dispose();
     this.clearDynamicVisuals();
     this.farm.dispose();
+    this.decoration.dispose();
     this.vfx.dispose();
     this.soundManager.dispose();
     this.envRT.dispose();

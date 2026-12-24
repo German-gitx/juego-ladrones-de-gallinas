@@ -10,6 +10,7 @@ import type {
 import { CHARACTER_CONFIGS, getGameModeDefinition, type FarmMapConfig } from '@chicken-heist/game-config';
 import { drawbridgePhase } from '@chicken-heist/simulation';
 import type { EffectiveQualityTier } from '../render/QualityManager.js';
+import type { AmbientDensity } from '../render/decoration/ScenarioDecorationProfiles.js';
 import { getCharacterPortraitUrl } from './CharacterPortraits.js';
 
 export interface DiagnosticsData {
@@ -28,6 +29,7 @@ export interface UICallbacks {
   onToggleCameraMode(): void;
   onRecenter(): void;
   onQualityChange(preset: QualityPreset): void;
+  onAmbientDensityChange(density: AmbientDensity): void;
   onBotDifficultyChange(diff: BotDifficulty): void;
   onReset(): void;
   onReturnToMenu(): void;
@@ -80,6 +82,7 @@ export class UIManager {
   private readonly btnCameraQuick = document.getElementById('btn-camera-quick')!;
   private readonly btnRecenter = document.getElementById('btn-recenter')!;
   private readonly selectQuality = document.getElementById('select-quality') as HTMLSelectElement;
+  private readonly selectAmbientDensity = document.getElementById('select-ambient-density') as HTMLSelectElement | null;
   private readonly selectBotDiff = document.getElementById('select-bot-diff') as HTMLSelectElement;
   private readonly btnTouchToggle = document.getElementById('btn-touch-toggle')!;
   private readonly btnReset = document.getElementById('btn-reset')!;
@@ -140,6 +143,17 @@ export class UIManager {
     this.selectQuality.addEventListener('change', () => {
       this.callbacks.onQualityChange(this.selectQuality.value as QualityPreset);
     });
+    if (this.selectAmbientDensity) {
+      const savedDensity = localStorage.getItem('ch_ambient_density') as AmbientDensity | null;
+      if (savedDensity && ['auto', 'minimal', 'low', 'medium', 'high', 'ultra'].includes(savedDensity)) {
+        this.selectAmbientDensity.value = savedDensity;
+      }
+      this.selectAmbientDensity.addEventListener('change', () => {
+        const val = this.selectAmbientDensity!.value as AmbientDensity;
+        localStorage.setItem('ch_ambient_density', val);
+        this.callbacks.onAmbientDensityChange(val);
+      });
+    }
     this.selectBotDiff.addEventListener('change', () => {
       this.callbacks.onBotDifficultyChange(this.selectBotDiff.value as BotDifficulty);
     });

@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [1.3.0] - 2026-12-24
+### Actualización Exclusiva de Ambientación Visual — Environment Art, Set Dressing de 6 Capas y Ambient VFX (28/28 Escenarios)
+- **Arquitectura independiente de decoración (`apps/client/src/render/decoration/EnvironmentDecorationManager.ts` y `ScenarioDecorationProfiles.ts`):**
+  - 100% cliente-local y visual: **cero cambios** en `packages/simulation`, `packages/game-config`, `apps/server`, colisiones, IA, rutas, velocidades o red.
+  - Usa semilla visual independiente (`createSeededRng`) para no consumir la secuencia aleatoria de la partida.
+  - **6 capas visuales GPU-eficientes (`InstancedMesh` + `THREE.Points`)** personalizadas para cada uno de los **28 escenarios**:
+    1. **Micro-detalles sobre el suelo:** racimos orgánicos planos y atravesables (flores, cristales de hielo, conchas/monedas, chispas de dulce, pernos, grietas de lava, hojas otoñales, helechos fósiles, pepitas de oro, confeti, marcas urbanas y pétalos de café).
+    2. **Decoración sobre corrales existentes:** postes con faroles luminosos animados y guirnaldas de banderines sobre la entrada real (`gateSide`) de cada corral sin alterar su hitbox.
+    3. **Set dressing perimetral:** agrupaciones de vegetación, rocas y adornos estrictamente fuera de los límites jugables (`boundsRadius` / `boundsHalfX/Z`), con control anti-oclusión en el cuadrante frontal `(+X, +Z)` de la cámara isométrica.
+    4. **Horizonte aéreo:** nubes caricaturescas estilizadas desplazándose suavemente por el fondo.
+    5. **Criaturas aéreas/periféricas animadas:** mariposas, aves, murciélagos, peces, dragones lejanos, drones, aviones de papel, globos, pétalos y luciérnagas con vuelos paramétricos y aleteo suave.
+    6. **Partículas ambientales flotantes:** pool de partículas en 1 solo draw call con ascenso/descenso según la temática.
+- **VFX cosmético de superficie (`VfxSystem.ts`):** color de polvo/nieve/arena/burbujas/migas al correr adaptado automáticamente al escenario activo (`setDustColor`).
+- **Ajuste gráfico en vivo — Densidad ambiental (`index.html`, `UIManager.ts`, `GameApp.ts`):** nuevo selector en Configuración (`Automática`, `Mínima`, `Baja`, `Media`, `Alta`, `Ultra`) guardado en `localStorage` (`ch_ambient_density`) con reconstrucción en caliente sin reiniciar la partida.
+- **Validación:** **68/68 pruebas unitarias** pasadas, `npm run build` con 0 errores y verificación visual en navegador (`La Granja`, `Hacienda Cafetera Colombiana`, `Reino Submarino` + selector `Densidad ambiental`) con **0 errores de consola/WebGL**.
+
 ## [1.1.0] - 2026-12-23
 ### Expansión a 28 Escenarios Jugables, 28 Bandas Sonoras, Cintas Transportadoras y Selector Categorizado
 - **12 Escenarios Completamente Nuevos (17 al 28):**

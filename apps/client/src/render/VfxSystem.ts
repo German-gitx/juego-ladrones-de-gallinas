@@ -143,6 +143,10 @@ export class VfxSystem {
     }
   }
 
+  public setDustColor(hex: number): void {
+    this.materials.dust.color.setHex(hex);
+  }
+
   public spawnImpactStar(x: number, y: number, z: number): void {
     for (const s of this.stars) {
       if (!s.active) {
