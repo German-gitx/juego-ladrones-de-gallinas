@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [1.1.0] - 2026-12-23
+### Expansión a 28 Escenarios Jugables, 28 Bandas Sonoras, Cintas Transportadoras y Selector Categorizado
+- **12 Escenarios Completamente Nuevos (17 al 28):**
+  - **17. La Mansión Embrujada** (`HauntedMansionBuilder.ts`): interior de mansión de terror cómico con alfombra imperial, gran escalera doble, piano encantado animado, libros flotantes, espejos-portal, fantasmas y armarios encantados como corrales.
+  - **28. Hacienda Cafetera Colombiana** (`CoffeeHaciendaBuilder.ts`): escenario insignia de **Yermain Games** con hacienda blanca de balcones coloridos, Palmas de Cera del Quindío, cafetales con cerezas rojas, secadero central, granos energizantes, Yipao colorido en ruta, guacamayas y casitas cafeteras como corrales.
+  - **26. Cocina Gigante** (`GiantKitchenBuilder.ts`): escala diminuta con tostadora cromada impulsora, cucharas catapulta, mantequilla resbaladiza, leche, robot aspirador, gato gigante y canastas de huevos como corrales.
+  - **19. Reino Submarino** (`UnderwaterKingdomBuilder.ts`): palacio de coral con perla luminosa, gravedad flotante, burbujas ascendentes, chorros impulsores, medusas y conchas marinas gigantes como corrales.
+  - **25. Habitación de Juguetes** (`ToyRoomBuilder.ts`): alfombra infantil, castillo de bloques, pelotas gigantes trampolín, tren de juguete, lápices gigantes y cajas de juguetes como corrales.
+  - **18. La Isla del Tesoro, 20. Estación Espacial, 21. Aldea Ninja, 22. Fábrica de Robots, 23. Bosque Encantado, 24. Reino de los Dragones y 27. Mina de Oro** (`AdventureWorldsBuilder.ts`, `FantasySciFiWorldsBuilder.ts`).
+- **Nueva mecánica física de Cintas Transportadoras (`conveyors` en `SimulationWorld.ts`):** cintas activas con inversión periódica de dirección para *Fábrica de Robots* y *Mina de Oro*.
+- **28 Bandas Sonoras Exclusivas (`ScenarioTracks.ts`) y Audio Ambiental (`SoundManager.ts`):** incluyendo bambuco colombiano, jazz cómico, clavecín de misterio, koto pentatónico y synth orbital.
+- **Selector Categorizado de 28 Escenarios (`MenuFlow.ts`, `index.html`):** 9 categorías filtrables (*Todos, Naturaleza, Aventura, Fantasía, Terror cómico, Ciencia ficción, Urbano, Festividades, Mundos gigantes*) + botón **🎲 Aleatorio**.
+- **Identidad Yermain Games:** animación de perrito **French Poodle** en splash, Menú Principal y Créditos.
+- **Pruebas y validación:** **67/67 pruebas unitarias pasadas**, `npm run build` con 0 errores y verificación visual en navegador de los 5 escenarios insignia nuevos con 0 errores de consola/WebGL.
+
 ## [1.0.0] - 2026-12-22
 ### Rediseño Artístico y Funcional de Todos los Escenarios — Etapas 4 y 5 (16 de 16 Completos)
 - **Escenario 11 — Viejo Oeste (`WildWestBuilder.ts`):** Pueblo fronterizo con calle principal polvorienta, pozo central, carretas saltables, cactus saguaro, bolas de maleza rodantes, Saloon y **establos del oeste** como corrales.

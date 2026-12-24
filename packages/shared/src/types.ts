@@ -10,6 +10,16 @@ export type GameModeId =
   | 'chicken-race'
   | 'explosive-chicken'
   | 'defend-farm';
+export type ScenarioCategory =
+  | 'naturaleza'
+  | 'aventura'
+  | 'fantasia'
+  | 'terror'
+  | 'scifi'
+  | 'urbano'
+  | 'festividades'
+  | 'gigante';
+
 export type ScenarioId =
   | 'la-granja'
   | 'granja-congelada'
@@ -26,7 +36,19 @@ export type ScenarioId =
   | 'valle-jurasico'
   | 'desierto-egipcio'
   | 'granja-embrujada'
-  | 'navidad-granja';
+  | 'navidad-granja'
+  | 'mansion-embrujada'
+  | 'isla-tesoro'
+  | 'reino-submarino'
+  | 'estacion-espacial'
+  | 'aldea-ninja'
+  | 'fabrica-robots'
+  | 'bosque-encantado'
+  | 'reino-dragones'
+  | 'habitacion-juguetes'
+  | 'cocina-gigante'
+  | 'mina-oro'
+  | 'hacienda-cafetera';
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type WeatherKind = 'clear' | 'rain' | 'snow';
 export type BotDifficulty = 'beginner' | 'easy' | 'normal' | 'hard' | 'expert';

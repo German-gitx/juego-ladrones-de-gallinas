@@ -15,11 +15,27 @@ import { buildJurassicValleyScene } from './JurassicValleyBuilder.js';
 import { buildEgyptianDesertScene } from './EgyptianDesertBuilder.js';
 import { buildHauntedFarmScene } from './HauntedFarmBuilder.js';
 import { buildChristmasFarmScene } from './ChristmasFarmBuilder.js';
+import { buildHauntedMansionScene } from './HauntedMansionBuilder.js';
+import { buildCoffeeHaciendaScene } from './CoffeeHaciendaBuilder.js';
+import { buildGiantKitchenScene } from './GiantKitchenBuilder.js';
+import { buildUnderwaterKingdomScene } from './UnderwaterKingdomBuilder.js';
+import { buildToyRoomScene } from './ToyRoomBuilder.js';
+import {
+  buildGoldMineScene,
+  buildNinjaVillageScene,
+  buildTreasureIslandScene,
+} from './AdventureWorldsBuilder.js';
+import {
+  buildDragonKingdomScene,
+  buildEnchantedForestScene,
+  buildRobotFactoryScene,
+  buildSpaceStationScene,
+} from './FantasySciFiWorldsBuilder.js';
 
 /**
- * Enrutador modular de escenarios 3D (16 de 16 escenarios con identidad propia):
+ * Enrutador modular de escenarios 3D (28 de 28 escenarios con identidad propia):
  * - 'la-granja' conserva intacto el escenario original (referencia artística).
- * - Los 15 escenarios rediseñados usan constructores 3D independientes con arquitectura,
+ * - Los 27 escenarios restantes usan constructores 3D independientes con arquitectura,
  *   distribución espacial, corrales y animaciones 100% propias.
  */
 export function buildScenarioScene(map: FarmMapConfig): BuiltFarmScene {
@@ -54,6 +70,30 @@ export function buildScenarioScene(map: FarmMapConfig): BuiltFarmScene {
       return buildHauntedFarmScene(map);
     case 'navidad-granja':
       return buildChristmasFarmScene(map);
+    case 'mansion-embrujada':
+      return buildHauntedMansionScene(map);
+    case 'isla-tesoro':
+      return buildTreasureIslandScene(map);
+    case 'reino-submarino':
+      return buildUnderwaterKingdomScene(map);
+    case 'estacion-espacial':
+      return buildSpaceStationScene(map);
+    case 'aldea-ninja':
+      return buildNinjaVillageScene(map);
+    case 'fabrica-robots':
+      return buildRobotFactoryScene(map);
+    case 'bosque-encantado':
+      return buildEnchantedForestScene(map);
+    case 'reino-dragones':
+      return buildDragonKingdomScene(map);
+    case 'habitacion-juguetes':
+      return buildToyRoomScene(map);
+    case 'cocina-gigante':
+      return buildGiantKitchenScene(map);
+    case 'mina-oro':
+      return buildGoldMineScene(map);
+    case 'hacienda-cafetera':
+      return buildCoffeeHaciendaScene(map);
     case 'la-granja':
     default:
       return buildFarmScene(map);

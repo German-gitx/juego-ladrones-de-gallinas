@@ -585,8 +585,8 @@ describe('SimulationWorld (headless 60Hz)', () => {
     }
   });
 
-  it('valida los 16 escenarios con sus mecánicas físicas propias', () => {
-    expect(SCENARIOS).toHaveLength(16);
+  it('valida los 28 escenarios con sus mecánicas físicas propias', () => {
+    expect(SCENARIOS).toHaveLength(28);
     for (const scen of SCENARIOS) {
       const map = createScaledFarmMap(4, 'free-for-all', scen.id);
       const world = createSimulationWorld(map, {
@@ -752,5 +752,58 @@ describe('SimulationWorld (headless 60Hz)', () => {
       expect(snap.players.every((p) => Number.isFinite(p.position.x) && Number.isFinite(p.position.z))).toBe(true);
       expect(snap.chickens.every((c) => Number.isFinite(c.position.x) && Number.isFinite(c.position.z))).toBe(true);
     }
+  });
+
+  it('valida los 12 escenarios nuevos (17 al 28) y la física de cintas transportadoras en Fábrica de Robots', () => {
+    const newIds: readonly ScenarioId[] = [
+      'mansion-embrujada',
+      'isla-tesoro',
+      'reino-submarino',
+      'estacion-espacial',
+      'aldea-ninja',
+      'fabrica-robots',
+      'bosque-encantado',
+      'reino-dragones',
+      'habitacion-juguetes',
+      'cocina-gigante',
+      'mina-oro',
+      'hacienda-cafetera',
+    ];
+    for (const sid of newIds) {
+      const m = createScaledFarmMap(6, 'free-for-all', sid);
+      expect(m.hasRiver).toBe(false);
+      expect(m.corrals).toHaveLength(6);
+      const world = createSimulationWorld(m, {
+        seed: 2828,
+        enableBots: true,
+        allBots: true,
+        participantCount: 6,
+        countdownSec: 0,
+        matchDurationSec: 15,
+        scenarioId: sid,
+        eventProfile: 'off',
+      });
+      for (let i = 0; i < 60; i++) world.stepFixed();
+      const snap = world.getSnapshot();
+      expect(snap.players.every((p) => Number.isFinite(p.position.x) && Number.isFinite(p.position.z))).toBe(true);
+    }
+
+    // Probar desplazamiento por cinta transportadora en Fábrica de Robots
+    const factory = createScaledFarmMap(4, 'free-for-all', 'fabrica-robots');
+    const fw = createSimulationWorld(factory, {
+      enableBots: false,
+      participantCount: 2,
+      countdownSec: 0,
+      scenarioId: 'fabrica-robots',
+      eventProfile: 'off',
+    });
+    const p = fw.getPrimaryPlayer();
+    const belt = factory.conveyors![0]!;
+    p.position.x = belt.x;
+    p.position.z = belt.z;
+    p.grounded = true;
+    const startX = p.position.x;
+    for (let i = 0; i < 20; i++) fw.stepFixed();
+    expect(p.position.x).toBeGreaterThan(startX + 1.0);
   });
 });

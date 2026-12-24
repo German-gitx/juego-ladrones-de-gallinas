@@ -1,11 +1,13 @@
 # DEVELOPMENT_STATUS — ¡Ladrones de Gallinas! (`Chicken Heist!`)
 
-**Última actualización:** 2026-12-22  
-**Versión actual:** `1.0.0` — **Rediseño Artístico y Funcional Integral Completado (16 de 16 Escenarios con Arquitectura Espacial, Corrales Temáticos, Mecánicas, Audio y Minimapa Propios)**
+**Última actualización:** 2026-12-23  
+**Versión actual:** `1.1.0` — **Expansión a 28 Escenarios Jugables (16 originales + 12 escenarios nuevos con arquitectura 3D, corrales temáticos, 28 bandas sonoras y selector categorizado)**
 
 ## 1. Estado real por Etapa
 | Etapa | Estado | Implementación verificada |
 |---|---|---|
+| **Expansión a 28 Escenarios (12 Nuevos: 17–28)** | ✅ Implementada y verificada | **17. La Mansión Embrujada**, **18. La Isla del Tesoro**, **19. Reino Submarino**, **20. Estación Espacial**, **21. Aldea Ninja**, **22. Fábrica de Robots** (con cintas transportadoras bidireccionales), **23. Bosque Encantado**, **24. Reino de los Dragones**, **25. Habitación de Juguetes**, **26. Cocina Gigante**, **27. Mina de Oro** y **28. Hacienda Cafetera Colombiana** (insignia Yermain Games); 28 bandas sonoras independientes (`ScenarioTracks.ts`), selector categorizado con 9 filtros + botón Aleatorio, minimapa 2D adaptado y 5 escenarios insignia verificados visualmente en navegador |
+| **Pendiente (Siguiente iteración de pulido)** | ⏳ Pendiente | Accesorios cosméticos temáticos en gallinas (parche pirata, sombrero cafetero, gorro de chef), remasterización de fauna adicional en los 16 originales (tractor, Kraken, pingüinos) y verificación visual de los 7 escenarios nuevos secundarios (18, 20–24, 27) |
 | **Rediseño Escenarios — Etapa 1 (Granja Congelada, Barco Pirata, Tren de Carga)** | ✅ Completada y verificada visualmente | Arquitectura modular (`SceneRegistry.ts`, `hasRiver`, `hasBridge`, `boundsHalfX/Z`, `surfaceZones`, `ramps`, `corralStyle`), **La Granja** intacta como referencia; **Granja Congelada** (lago helado central con shader, iglús, cabaña con humo, nieve profunda), **Barco Pirata** (galeón sobre océano animado, escaleras a popa/proa, mástil, cañones, camarotes-corral, balanceo marino) y **Tren de Carga** (locomotora de vapor con humo, vagones interconectados, ruedas giratorias, paisaje en movimiento y túnel periódico); minimapa 2D y paisaje sonoro adaptados |
 | **Rediseño Escenarios — El Volcán** | 🟡 En revisión (rama `feat/escenario-volcan`) | `VolcanoBuilder.ts` + `volcano.ts`; falta que el usuario lo juegue y prueba online entre dos dispositivos |
 | **Rediseño Escenarios — El Castillo Encantado (SPEC 02)** | 🟡 En revisión (rama `spec-02-escenario-castillo-encantado`) | `CastleBuilder.ts` + `castle.ts`; foso, puentes levadizos y niebla fantasmal; falta verlo en pantalla, medir FPS (30 con 12 en `low`) y probar online |
@@ -21,7 +23,7 @@
 | **Etapa 8 (Torneo, Cooperativo, Personajes 5–12 y Escenarios)** | 🟡 En progreso | **Personajes 5–12**, **11 objetos**, **8 eventos aleatorios**, **Defiende tu granja (coop con zorros)** y **Gran Torneo** completados; pendientes Campaña individual y escenarios 3–12 |
 
 ## 2. Pruebas automatizadas (`npm test`)
-- **66/66 pruebas unitarias pasadas** en 5 archivos:
-  - `packages/simulation/src/SimulationWorld.test.ts` (26 pruebas): simulaciones completas de 2 a **12 participantes**, todas las modalidades, **24 personajes**, **los 16 escenarios con arquitectura espacial propia**, portales, plataformas impulsoras y carrusel.
+- **67/67 pruebas unitarias pasadas** en 5 archivos:
+  - `packages/simulation/src/SimulationWorld.test.ts` (27 pruebas): simulaciones completas de 2 a **12 participantes**, todas las modalidades, **24 personajes**, **los 28 escenarios con arquitectura espacial propia**, portales, plataformas impulsoras, carrusel y física de cintas transportadoras en Fábrica de Robots.
   - `packages/simulation/src/volcano.test.ts` (6 pruebas) y `packages/simulation/src/castle.test.ts` (22 pruebas): navegación de bots/gallinas, géiseres, lava, foso y puentes levadizos.
   - `apps/server/src/RoomManager.test.ts` (9 pruebas) y `apps/server/src/index.test.ts` (3 pruebas): salas privadas, `HOST_PASSWORD` HMAC, selección de personaje online y entradas mal formadas.

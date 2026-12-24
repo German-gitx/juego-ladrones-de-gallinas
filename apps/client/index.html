@@ -38,7 +38,7 @@
 
             <button type="button" class="menu-hero-btn btn-setup" id="menu-btn-setup">
               <strong>Configurar partida</strong>
-              <small>2 a 12 jugadores · 24 personajes · 16 escenarios</small>
+              <small>2 a 12 jugadores · 24 personajes · 28 escenarios</small>
             </button>
 
             <button type="button" class="menu-sub-btn btn-warn" id="menu-btn-tournament">
@@ -139,7 +139,11 @@
           </div>
 
           <div class="wiz-section">
-            <h3>2. Escenario</h3>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <h3 style="margin:0;">2. Escenario (28 mundos)</h3>
+              <button type="button" class="preset-btn" id="wiz-btn-random-scenario">🎲 Aleatorio</button>
+            </div>
+            <div class="preset-pills" id="wizard-scenario-cats" style="margin-bottom:8px;flex-wrap:wrap;"></div>
             <div class="choice-grid two-col" id="wizard-scenarios"></div>
           </div>
 

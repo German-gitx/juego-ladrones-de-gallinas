@@ -527,6 +527,57 @@ export class UIManager {
       ctx.beginPath();
       ctx.arc(w * 0.5, h * 0.5, 5, 0, Math.PI * 2);
       ctx.fill();
+    } else if (map.hasRiver === false && !map.castle && !map.volcano && map.scenarioId !== 'granja-congelada') {
+      // Minimapa temático automático para los 12 nuevos escenarios (17 al 28)
+      const bgMap: Partial<Record<string, string>> = {
+        'mansion-embrujada': '#4a2e38',
+        'isla-tesoro': '#0b7fab',
+        'reino-submarino': '#0b6e99',
+        'estacion-espacial': '#1e293b',
+        'aldea-ninja': '#7cb862',
+        'fabrica-robots': '#374151',
+        'bosque-encantado': '#2d6a4f',
+        'reino-dragones': '#7dd3fc',
+        'habitacion-juguetes': '#fef3c7',
+        'cocina-gigante': '#e6f2f5',
+        'mina-oro': '#5c4b3c',
+        'hacienda-cafetera': '#52a641',
+      };
+      ctx.fillStyle = bgMap[map.scenarioId] ?? '#3a7a38';
+      ctx.fillRect(0, 0, w, h);
+
+      if (map.boundsRadius) {
+        const r = (map.boundsRadius / (map.halfSize * 2)) * w;
+        ctx.fillStyle =
+          map.scenarioId === 'isla-tesoro'
+            ? '#ebd18e'
+            : map.scenarioId === 'reino-submarino'
+              ? '#56cfe1'
+              : map.scenarioId === 'reino-dragones'
+                ? '#7c746c'
+                : 'rgba(255,255,255,0.14)';
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cintas transportadoras en el minimapa (Fábrica de Robots, Mina de Oro)
+      for (const belt of map.conveyors ?? []) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(
+          toX(belt.x - belt.halfX),
+          toY(belt.z - belt.halfZ),
+          (belt.halfX * 2 / (map.halfSize * 2)) * w,
+          (belt.halfZ * 2 / (map.halfSize * 2)) * h
+        );
+      }
+      // Portales en el minimapa
+      for (const p of map.portals ?? []) {
+        ctx.fillStyle = `#${p.colorHex.toString(16).padStart(6, '0')}`;
+        ctx.beginPath();
+        ctx.arc(toX(p.x), toY(p.z), 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (map.castle) {
       // Castillo: patio de piedra, foso cuadrado, salón central y cuatro puentes levadizos
       const c = map.castle;

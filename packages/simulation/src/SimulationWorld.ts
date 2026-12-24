@@ -1669,6 +1669,25 @@ export function createSimulationWorld(
           player.position.z += tangZ * dt;
         }
       }
+
+      // Cintas transportadoras (Fábrica de Robots, etc.) con inversión periódica de sentido
+      if (map.conveyors && map.conveyors.length > 0 && player.grounded) {
+        const simSec = tick * SIMULATION_CONFIG.fixedDt;
+        for (const belt of map.conveyors) {
+          if (
+            Math.abs(player.position.x - belt.x) <= belt.halfX &&
+            Math.abs(player.position.z - belt.z) <= belt.halfZ
+          ) {
+            const dirFlip =
+              belt.reversePeriodSec > 0 && Math.floor(simSec / belt.reversePeriodSec) % 2 === 1
+                ? -1
+                : 1;
+            player.position.x += belt.vx * dirFlip * dt;
+            player.position.z += belt.vz * dirFlip * dt;
+            break;
+          }
+        }
+      }
     } else if (player.stunTimer > 0) {
       player.velocity.x *= Math.max(0, 1 - 3.5 * dt);
       player.velocity.z *= Math.max(0, 1 - 3.5 * dt);

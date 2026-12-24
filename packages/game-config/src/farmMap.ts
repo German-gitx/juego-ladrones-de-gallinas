@@ -1,5 +1,6 @@
 import { createSeededRng } from '@chicken-heist/shared';
 import { getScenarioDefinition } from './modes.js';
+import { buildExpandedScenarioMap } from './expandedScenarioMaps.js';
 import type {
   BoxCollider,
   BridgeConfig,
@@ -54,7 +55,30 @@ export type CorralStyle =
   | 'dino-shelter'
   | 'egyptian-temple'
   | 'haunted-manor'
-  | 'christmas-cottage';
+  | 'christmas-cottage'
+  | 'haunted-wardrobe'
+  | 'treasure-chest'
+  | 'giant-shell'
+  | 'containment-pod'
+  | 'ninja-shrine'
+  | 'sorter-machine'
+  | 'mushroom-house'
+  | 'dragon-nest'
+  | 'toy-box'
+  | 'egg-basket'
+  | 'mine-vault'
+  | 'coffee-cottage';
+
+export interface ConveyorConfig {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly halfX: number;
+  readonly halfZ: number;
+  readonly vx: number;
+  readonly vz: number;
+  readonly reversePeriodSec: number;
+}
 
 export interface PortalConfig {
   readonly id: string;
@@ -157,6 +181,8 @@ export interface FarmMapConfig {
   readonly portals?: readonly PortalConfig[];
   readonly jumpPads?: readonly JumpPadConfig[];
   readonly carousel?: CarouselConfig;
+  readonly conveyors?: readonly ConveyorConfig[];
+  readonly blackoutCycleSec?: number;
   readonly hasRiver?: boolean;
   readonly hasBridge?: boolean;
   readonly corralStyle?: CorralStyle;
@@ -2861,6 +2887,10 @@ export function createScaledFarmMap(
   if (scenarioId === 'desierto-egipcio') return buildEgyptianDesertMap(count, mode, teamCount, seed);
   if (scenarioId === 'granja-embrujada') return buildHauntedFarmMap(count, mode, teamCount, seed);
   if (scenarioId === 'navidad-granja') return buildChristmasFarmMap(count, mode, teamCount, seed);
+
+  // Escenarios 17 al 28 (Parte II — 12 nuevos escenarios jugables)
+  const expanded = buildExpandedScenarioMap(scenarioId, count, mode, teamCount, seed);
+  if (expanded) return expanded;
 
   const isFrozen = scenarioDef.isIce;
 

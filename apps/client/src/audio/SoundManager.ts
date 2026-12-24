@@ -449,18 +449,31 @@ export class SoundManager {
           else if (this.musicStep % 7 === 3) this.playLavaBubble(now);
         } else if (this.currentScenario === 'castillo-encantado' && this.musicStep % 13 === 6) {
           this.playMoatDrip(now);
-        } else if (this.currentScenario === 'isla-tropical' && this.musicStep % 28 === 5) {
-          this.playOceanWaveSwell(now);
-        } else if (this.currentScenario === 'invasion-extraterrestre' && this.musicStep % 20 === 3) {
+        } else if (this.currentScenario === 'isla-tropical' || this.currentScenario === 'isla-tesoro' || this.currentScenario === 'reino-submarino') {
+          if (this.musicStep % 28 === 5) this.playOceanWaveSwell(now);
+        } else if (
+          (this.currentScenario === 'invasion-extraterrestre' || this.currentScenario === 'estacion-espacial' || this.currentScenario === 'fabrica-robots') &&
+          this.musicStep % 20 === 3
+        ) {
           this.playSciFiPing(now);
         } else if (
-          (this.currentScenario === 'parque-diversiones' || this.currentScenario === 'navidad-granja' || this.currentScenario === 'reino-dulces') &&
+          (this.currentScenario === 'parque-diversiones' ||
+            this.currentScenario === 'navidad-granja' ||
+            this.currentScenario === 'reino-dulces' ||
+            this.currentScenario === 'bosque-encantado' ||
+            this.currentScenario === 'habitacion-juguetes') &&
           this.musicStep % 24 === 11
         ) {
           this.playWinterChime(now);
-        } else if (this.currentScenario === 'granja-embrujada' && this.musicStep % 24 === 9) {
+        } else if (
+          (this.currentScenario === 'granja-embrujada' || this.currentScenario === 'mansion-embrujada') &&
+          this.musicStep % 24 === 9
+        ) {
           this.playMoatDrip(now);
-        } else if (this.currentScenario === 'valle-jurasico' && this.musicStep % 40 === 15) {
+        } else if (
+          (this.currentScenario === 'valle-jurasico' || this.currentScenario === 'reino-dragones' || this.currentScenario === 'mina-oro') &&
+          this.musicStep % 40 === 15
+        ) {
           this.playVolcanoRumble(now);
         } else if (this.musicStep % 32 === 13) {
           this.playAmbientBird(now);

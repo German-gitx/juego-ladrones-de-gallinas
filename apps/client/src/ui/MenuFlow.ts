@@ -12,6 +12,7 @@ import {
   CHARACTER_CONFIGS,
   GAME_MODES,
   SCENARIOS,
+  getScenarioCategory,
 } from '@chicken-heist/game-config';
 import { IntroPlayer } from './IntroPlayer.js';
 import { getCharacterPortraitUrl } from './CharacterPortraits.js';
@@ -185,15 +186,52 @@ export class MenuFlowController {
 
     this.scenarioCards.innerHTML = SCENARIOS.map(
       (s) => `
-      <div class="choice-card" data-scenario="${s.id}" role="button" tabindex="0">
+      <div class="choice-card" data-scenario="${s.id}" data-cat="${getScenarioCategory(s.id)}" role="button" tabindex="0">
         <strong>${s.name}</strong>
         <span>${s.specialMechanic}</span>
-        <small style="opacity:0.8">${s.musicStyle}</small>
+        <small style="opacity:0.8">${s.difficulty} · ${s.musicStyle}</small>
         <button type="button" class="cartoon-btn" data-preview-music="${s.id}" style="margin-top:4px;padding:3px 8px;font-size:11px;">
           Escuchar música
         </button>
       </div>`
     ).join('');
+
+    const catBar = document.getElementById('wizard-scenario-cats');
+    if (catBar) {
+      const cats: readonly [string, string][] = [
+        ['all', `Todos (${SCENARIOS.length})`],
+        ['naturaleza', 'Naturaleza'],
+        ['aventura', 'Aventura'],
+        ['fantasia', 'Fantasía'],
+        ['terror', 'Terror cómico'],
+        ['scifi', 'Ciencia ficción'],
+        ['urbano', 'Urbano'],
+        ['festividades', 'Festividades'],
+        ['gigante', 'Mundos gigantes'],
+      ];
+      catBar.innerHTML = cats
+        .map(([id, label], idx) => `<button type="button" class="preset-btn${idx === 0 ? ' is-active' : ''}" data-scen-cat="${id}">${label}</button>`)
+        .join('');
+      catBar.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest('[data-scen-cat]') as HTMLElement | null;
+        if (!btn) return;
+        const chosen = btn.getAttribute('data-scen-cat') ?? 'all';
+        catBar.querySelectorAll('[data-scen-cat]').forEach((b) => b.classList.toggle('is-active', b === btn));
+        this.scenarioCards.querySelectorAll('.choice-card').forEach((card) => {
+          const match = chosen === 'all' || card.getAttribute('data-cat') === chosen;
+          card.classList.toggle('hidden', !match);
+        });
+      });
+    }
+
+    document.getElementById('wiz-btn-random-scenario')?.addEventListener('click', () => {
+      const pick = SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)]!;
+      this.prefs.scenarioId = pick.id;
+      savePreferences(this.prefs);
+      this.syncWizardFromPrefs();
+      const targetCard = this.scenarioCards.querySelector(`[data-scenario="${pick.id}"]`);
+      targetCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
 
     this.charCards.innerHTML = ALL_PLAYABLE_CHARACTER_IDS
       .map((cid) => {
