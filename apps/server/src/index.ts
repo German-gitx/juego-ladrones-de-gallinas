@@ -61,8 +61,8 @@ function parsePathname(rawUrl: string | undefined): string | null {
 function serveStaticClient(pathname: string, res: http.ServerResponse): void {
 
   if (pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ ok: true, service: 'chicken-heist-server' }));
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, service: 'chicken-heist-server', version: '1.2.1', scenarios: 28 }));
     return;
   }
 
@@ -77,7 +77,9 @@ function serveStaticClient(pathname: string, res: http.ServerResponse): void {
       const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
       const cacheControl = pathname.startsWith('/assets/')
         ? 'public, max-age=31536000, immutable'
-        : 'no-cache';
+        : ext === '.html'
+          ? 'no-store, no-cache, must-revalidate'
+          : 'no-cache';
       res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': cacheControl });
       fs.createReadStream(resolvedPath).pipe(res);
       return;
@@ -86,7 +88,7 @@ function serveStaticClient(pathname: string, res: http.ServerResponse): void {
     // Fallback SPA a index.html para enlaces de invitación (?room=CODE)
     const indexPath = path.join(CLIENT_DIST_DIR, 'index.html');
     if (fs.existsSync(indexPath)) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
       fs.createReadStream(indexPath).pipe(res);
       return;
     }

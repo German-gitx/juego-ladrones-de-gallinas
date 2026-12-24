@@ -29,11 +29,14 @@ function loadCutoutSprite(url: string): Promise<HTMLCanvasElement> {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      // Redimensionar a máx 280px antes del flood-fill: 16x más rápido en móviles y Render
+      const maxDim = 280;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
       const ctx = c.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       const data = ctx.getImageData(0, 0, c.width, c.height);
       const px = data.data;
       const w = c.width;
@@ -138,6 +141,7 @@ export class IntroPlayer {
 
   private async preloadSprites(): Promise<void> {
     if (this.spritesLoaded) return;
+    this.spritesLoaded = true;
     const entries: readonly [string, string][] = [
       ['pancho1', '/sprites/pancho.jpg'],
       ['pancho2', '/sprites/pancho_run2.jpg'],
@@ -149,11 +153,14 @@ export class IntroPlayer {
       ['billy', '/sprites/billy.jpg'],
       ['kuro', '/sprites/kuro.jpg'],
     ];
-    const loaded = await Promise.all(entries.map(([, url]) => loadCutoutSprite(url)));
-    entries.forEach(([key], i) => {
-      this.sprites[key] = loaded[i]!;
-    });
-    this.spritesLoaded = true;
+    // Asignar cada sprite de inmediato al terminar de cargar (sin bloquearse mutuamente en redes lentas)
+    await Promise.all(
+      entries.map(([key, url]) =>
+        loadCutoutSprite(url).then((canvas) => {
+          this.sprites[key] = canvas;
+        })
+      )
+    );
   }
 
   public start(): void {
@@ -757,8 +764,13 @@ export class IntroPlayer {
     const h = window.innerHeight;
 
     // Fase 0 (0.0 – 2.6s): Presentación oficial del estudio Yermain Games
-    if (rawT < this.studioSplashSec) {
-      this.drawStudioSplash(w, h, rawT);
+    // Si la conexión es lenta (p. ej. Render móvil) y aún no llegan Pancho/gallina, esperamos brevemente en el splash (máx +2.5s)
+    const coreSpritesReady = Boolean(this.sprites['pancho1'] && this.sprites['chickIdle']);
+    if (rawT < this.studioSplashSec || (!coreSpritesReady && rawT < this.studioSplashSec + 2.5)) {
+      if (rawT >= this.studioSplashSec && !coreSpritesReady) {
+        this.startTime += dt * 1000;
+      }
+      this.drawStudioSplash(w, h, Math.min(rawT, this.studioSplashSec - 0.15));
       this.rafId = requestAnimationFrame(this.frame);
       return;
     }
